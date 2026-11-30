@@ -11,7 +11,7 @@ import {
   Rocket,
   X,
 } from 'lucide-react';
-import useBuilderStore from '../store/builderStore';
+import useBuilderStore, { createPageTemplateRows, PAGE_TEMPLATES } from '../store/builderStore';
 import { authenticatedFetch } from '../utils/api';
 import { ensureUserTheme } from '../utils/ensureUserTheme';
 import { BUILT_IN_PRESET_THEMES, mergeThemes } from '../utils/themeDefaults';
@@ -44,6 +44,7 @@ export default function Projects({ embedded = false }) {
   const [pageName, setPageName] = useState('');
   const [pageSlug, setPageSlug] = useState('');
   const [pageThemeId, setPageThemeId] = useState('');
+  const [pageTemplateId, setPageTemplateId] = useState('');
 
   const availableThemes = useMemo(
     () => mergeThemes(themes, BUILT_IN_PRESET_THEMES),
@@ -151,7 +152,7 @@ export default function Projects({ embedded = false }) {
           slug: pageSlug.trim(),
           themeId,
           projectId: project.id,
-          contentJson: { rows: [] },
+          contentJson: { rows: createPageTemplateRows(pageTemplateId) },
           status: 'DRAFT',
         }),
       });
@@ -161,6 +162,7 @@ export default function Projects({ embedded = false }) {
       setPageName('');
       setPageSlug('');
       setPageThemeId('');
+      setPageTemplateId('');
       navigate(`/custom-builder?pageId=${encodeURIComponent(result.data.id)}`);
     } catch (createError) {
       setError(createError.message || 'Could not create page.');
@@ -398,6 +400,12 @@ export default function Projects({ embedded = false }) {
             <select value={pageThemeId || defaultThemeId || availableThemes[0]?.id || ''} onChange={(event) => setPageThemeId(event.target.value)} className="mb-5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
               {availableThemes.map((theme) => <option key={theme.id} value={theme.id}>{theme.name}</option>)}
             </select>
+            <label className="mb-1 block text-xs font-semibold">Select Template (optional)</label>
+            <select value={pageTemplateId} onChange={(event) => setPageTemplateId(event.target.value)} className="mb-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+              <option value="">No template (Blank page)</option>
+              {PAGE_TEMPLATES.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
+            </select>
+            <p className="mb-5 text-xs text-slate-500">Templates add starter sections that you can edit in the builder.</p>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setCreatePageOpen(false)} className="rounded-lg px-4 py-2 text-sm text-slate-600 hover:bg-slate-100">Cancel</button>
               <button type="submit" disabled={saving} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Creating...' : 'Create & open builder'}</button>

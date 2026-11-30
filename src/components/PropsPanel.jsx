@@ -1527,12 +1527,41 @@ function FooterProps({ el, update }) {
       <Section title="Brand & Logo">
         <Field label="Brand name"><Inp value={el.brand} onChange={(v) => update({ brand: v })} /></Field>
         <Field label="Logo image"><ImageUploadField value={el.logoUrl} onChange={(v) => update({ logoUrl: v })} placeholder="https://logo.png" /></Field>
+        <Field label="Description"><Textarea value={el.description} onChange={(v) => update({ description: v })} rows={2} /></Field>
       </Section>
-      <Section title="Content">
-        <Field label="Links (comma separated)"><Inp value={el.links} onChange={(v) => update({ links: v })} placeholder="Privacy Policy, Terms, Contact" /></Field>
+      <Section title="Navigation">
+        <Field label="Navigation groups">
+          <Textarea value={el.linkGroups} onChange={(v) => update({ linkGroups: v })} rows={5} />
+          <p className="text-[10px] text-gray-400 leading-relaxed">
+            One column per line: Title|Label=/path, Label. Omit the URL to create a matching local path.
+          </p>
+        </Field>
+        <Field label="Compact links (comma separated)"><Inp value={el.links} onChange={(v) => update({ links: v })} placeholder="Privacy Policy, Terms, Contact" /></Field>
+        <Field label="Social links">
+          <Textarea value={el.socialLinks} onChange={(v) => update({ socialLinks: v })} rows={3} />
+          <p className="text-[10px] text-gray-400 leading-relaxed">One per line: Network|https://example.com</p>
+        </Field>
+      </Section>
+      <Section title="Contact & Copyright">
+        <Field label="Contact email"><Inp value={el.contactEmail} onChange={(v) => update({ contactEmail: v })} placeholder="hello@example.com" /></Field>
+        <Field label="Contact phone"><Inp value={el.contactPhone} onChange={(v) => update({ contactPhone: v })} placeholder="+1 555 0100" /></Field>
+        <Field label="Address"><Inp value={el.address} onChange={(v) => update({ address: v })} /></Field>
         <Field label="Copyright text"><Inp value={el.copyright} onChange={(v) => update({ copyright: v })} /></Field>
       </Section>
       <Section title="Style">
+        <Field label="Layout">
+          <Sel value={el.layout || 'simple'} onChange={(v) => update({ layout: v })}
+            options={[{ value: 'columns', label: 'Link columns' }, { value: 'centered', label: 'Centered' }, { value: 'simple', label: 'Compact' }]} />
+        </Field>
+        <Field label="Link columns">
+          <Sel value={String(el.linkColumns || 3)} onChange={(v) => update({ linkColumns: Number(v) })}
+            options={[1, 2, 3, 4].map((value) => ({ value: String(value), label: String(value) }))} />
+        </Field>
+        <Field label="Vertical spacing">
+          <Sel value={el.padding || 'sm'} onChange={(v) => update({ padding: v })}
+            options={[{ value: 'sm', label: 'Compact' }, { value: 'md', label: 'Comfortable' }, { value: 'lg', label: 'Spacious' }]} />
+        </Field>
+        <Toggle checked={Boolean(el.showDivider)} onChange={(v) => update({ showDivider: v })} label="Top divider" />
         <Field label="Background"><ColorPicker value={el.bg} onChange={(v) => update({ bg: v })} /></Field>
         <Field label="Text color"><ColorPicker value={el.color} onChange={(v) => update({ color: v })} /></Field>
         <Field label="Text align">

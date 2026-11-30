@@ -34,7 +34,7 @@ import { authenticatedFetch, getApiUrl } from '../utils/api';
 import { clearAuthSession, getAuthUser, saveAuthUser } from '../utils/auth';
 import { ensureUserTheme } from '../utils/ensureUserTheme';
 import { BUILT_IN_PRESET_THEMES, mergeThemes } from '../utils/themeDefaults';
-import useBuilderStore from '../store/builderStore';
+import useBuilderStore, { createPageTemplateRows, PAGE_TEMPLATES } from '../store/builderStore';
 import ConfigurationAndThemes from "./ConfigurationAndThemes";
 import MediaAssets from "../components/MediaAssets";
 import Projects from "./Projects";
@@ -119,6 +119,7 @@ export default function Dashboard({ initialTab = 'dashboard' }) {
     const [newPageName, setNewPageName] = useState('');
     const [newPageSlug, setNewPageSlug] = useState('');
     const [newPageThemeId, setNewPageThemeId] = useState('');
+    const [newPageTemplateId, setNewPageTemplateId] = useState('');
     const [creatingPage, setCreatingPage] = useState(false);
     const [createError, setCreateError] = useState('');
 
@@ -442,7 +443,7 @@ export default function Dashboard({ initialTab = 'dashboard' }) {
                     name: newPageName.trim(),
                     slug: newPageSlug.trim(),
                     themeId: themeIdToUse,
-                    contentJson: { rows: [] },
+                    contentJson: { rows: createPageTemplateRows(newPageTemplateId) },
                     status: 'DRAFT',
                 }),
             });
@@ -456,6 +457,7 @@ export default function Dashboard({ initialTab = 'dashboard' }) {
             setNewPageName('');
             setNewPageSlug('');
             setNewPageThemeId('');
+            setNewPageTemplateId('');
             showToast(`Page "${json.data.name}" created with theme! Opening builder...`);
 
             // Apply theme to builder store
@@ -1942,6 +1944,27 @@ export default function Dashboard({ initialTab = 'dashboard' }) {
                                         </option>
                                     ))}
                                 </select>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700 mb-1">
+                                    Select Template (Optional)
+                                </label>
+                                <select
+                                    value={newPageTemplateId}
+                                    onChange={(e) => setNewPageTemplateId(e.target.value)}
+                                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                                >
+                                    <option value="">No template (Blank page)</option>
+                                    {PAGE_TEMPLATES.map((template) => (
+                                        <option key={template.id} value={template.id}>
+                                            {template.name}
+                                        </option>
+                                    ))}
+                                </select>
+                                <p className="mt-1 text-[11px] text-slate-400">
+                                    Templates add starter sections that you can edit in the builder.
+                                </p>
                             </div>
 
 
