@@ -1,3 +1,5 @@
+import { getFooterColors, getFooterNavigationGroups, normalizeFooterHref, parseFooterSocialLinks } from './footerUtils.js';
+
 const roundedMap = { none: 'rounded-none', sm: 'rounded-sm', md: 'rounded-md', lg: 'rounded-lg', full: 'rounded-full' };
 const paddingMap = { sm: 'px-3 py-1.5', md: 'px-4 py-2', lg: 'px-6 py-3' };
 const alignMap = { left: 'text-left', center: 'text-center', right: 'text-right' };
@@ -336,6 +338,48 @@ const formFieldToJSX = (field, indent, index, typography = {}) => {
       ${indent}</div>`;
     }
   }
+};
+
+const footerToJSX = (el, indent, hide) => {
+  const layout = ['columns', 'centered', 'simple'].includes(el.layout) ? el.layout : 'simple';
+  const isColumns = layout === 'columns';
+  const groups = getFooterNavigationGroups(el);
+  const socialLinks = parseFooterSocialLinks(el.socialLinks);
+  const columnCount = Math.max(1, Math.min(Number(el.linkColumns) || 3, 4, groups.length || 1));
+  const padding = { sm: 24, md: 40, lg: 56 }[el.padding] || 24;
+  const footerColors = getFooterColors(el);
+  const align = layout === 'centered' ? 'center' :
+    ['left', 'center', 'right'].includes(el.textAlign) ? el.textAlign : 'left';
+  const escapeJsx = (value) => `{${JSON.stringify(String(value ?? ''))}}`;
+  const linkGroupsJSX = groups.map((group) => {
+    const links = group.links.map(({ label, href }) =>
+      `${indent}        <a href={${JSON.stringify(href)}} className="text-sm opacity-75 hover:opacity-100 hover:underline">${escapeJsx(label)}</a>`
+    ).join('\n');
+    return `${indent}      <div className="flex flex-col gap-2">
+${group.title ? `${indent}        <h3 className="mb-1 text-sm font-semibold">${escapeJsx(group.title)}</h3>\n` : ''}${links}
+${indent}      </div>`;
+  }).join('\n');
+  const socialsJSX = socialLinks.map(({ label, href }) =>
+    `${indent}      <a href={${JSON.stringify(href)}} target="_blank" rel="noopener noreferrer" className="rounded-full border border-current/20 px-3 py-1 text-xs opacity-80 hover:opacity-100">${escapeJsx(label)}</a>`
+  ).join('\n');
+  const emailHref = el.contactEmail ? normalizeFooterHref(`mailto:${String(el.contactEmail).trim()}`) : null;
+  const phoneHref = el.contactPhone ? normalizeFooterHref(`tel:${String(el.contactPhone).trim()}`) : null;
+  const linkGridClasses = `grid grid-cols-1 gap-6${columnCount > 1 ? ` sm:grid-cols-2 lg:grid-cols-${columnCount}` : ''}`;
+  const rootClass = `${hide ? `${hide} ` : ''}w-full rounded-lg px-6${el.shadow ? ' shadow-md' : ''}`;
+  const divider = el.showDivider ? '1px solid var(--theme-border, rgba(0,0,0,0.12))' : 'none';
+  const brandContent = `${el.logoUrl || el.brand ? `${indent}      <div className="mb-3 flex items-center gap-2">${el.logoUrl ? `<img src={${JSON.stringify(el.logoUrl)}} alt=${JSON.stringify(el.brand ? `${el.brand} logo` : 'Footer logo')} className="h-8 w-auto object-contain" />` : ''}${el.brand ? `<span className="text-lg font-bold">${escapeJsx(el.brand)}</span>` : ''}</div>\n` : ''}${el.description ? `${indent}      <p className="mb-4 max-w-sm text-sm leading-relaxed opacity-75">${escapeJsx(el.description)}</p>\n` : ''}${emailHref || phoneHref || el.address ? `${indent}      <div className="flex flex-col gap-1 text-sm opacity-75">${emailHref ? `<a href={${JSON.stringify(emailHref)}} className="hover:underline">${escapeJsx(String(el.contactEmail).trim())}</a>` : ''}${phoneHref ? `<a href={${JSON.stringify(phoneHref)}} className="hover:underline">${escapeJsx(String(el.contactPhone).trim())}</a>` : ''}${el.address ? `<span>${escapeJsx(el.address)}</span>` : ''}</div>\n` : ''}${socialLinks.length ? `${indent}      <div className="mt-4 flex flex-wrap gap-2">${socialsJSX}\n${indent}      </div>\n` : ''}`;
+  const alignmentClass = { left: 'items-start', center: 'items-center', right: 'items-end' }[align];
+  const textAlignmentClass = { left: 'text-left', center: 'text-center', right: 'text-right' }[align];
+  const brandAlignmentClass = isColumns
+    ? `flex flex-col items-center text-center md:${alignmentClass} md:${textAlignmentClass}`
+    : `flex flex-col ${alignmentClass} ${textAlignmentClass}`;
+  const mainClass = isColumns ? 'mx-auto grid w-full max-w-6xl grid-cols-1 gap-10 md:grid-cols-[minmax(0,1.25fr)_minmax(0,2fr)]' : `mx-auto flex w-full max-w-6xl flex-col ${alignmentClass} gap-5`;
+  const navClass = isColumns ? linkGridClasses : 'flex flex-wrap justify-center gap-x-8 gap-y-5';
+  const copyright = el.copyright
+    ? `${indent}    <div className="mx-auto mt-8 w-full max-w-6xl pt-4${el.showDivider ? ' border-t border-current/15' : ''} text-sm opacity-70">${escapeJsx(el.copyright)}</div>\n`
+    : '';
+
+  return `${indent}<footer className="${rootClass}" style={{backgroundColor:${JSON.stringify(footerColors.background)},color:${JSON.stringify(footerColors.color)},textAlign:${JSON.stringify(align)},paddingTop:${padding},paddingBottom:${padding},borderTop:${JSON.stringify(divider)}}}>\n${indent}  <div className="${mainClass}">\n${indent}    <div className="${brandAlignmentClass}">\n${brandContent}${indent}    </div>\n${groups.length ? `${indent}    <nav aria-label="Footer navigation" className="${navClass}">\n${linkGroupsJSX}\n${indent}    </nav>\n` : ''}${indent}  </div>\n${copyright}${indent}</footer>`;
 };
 
 const elToJSX = (el, indent = '          ') => {
@@ -922,6 +966,9 @@ ${mobileLinkItems}
       registerHelperComponent(compName, componentDef);
       return `${indent}<${compName} />`;
     }
+
+    case 'footer':
+      return footerToJSX(el, indent, hide);
 
     case 'hero': {
       const alignCls = el.align === 'right' ? 'items-end text-right' : el.align === 'center' ? 'items-center text-center' : 'items-start text-left';

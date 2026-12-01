@@ -4,6 +4,7 @@ import useBuilderStore from '../store/builderStore';
 import { getResponsiveTypographyClassName, getResponsiveTypographyClasses, getResponsiveTypographyStyles } from '../utils/responsiveTypography';
 import { resolveColor, resolveRadius } from '../utils/themeDefaults';
 import { ChevronDown, Menu, X, Lock, Mail, User, Eye, EyeOff, Type, Phone } from 'lucide-react';
+import { getFooterColors, getFooterNavigationGroups, normalizeFooterHref, parseFooterSocialLinks } from '../utils/footerUtils';
 
 const roundedCls = { none: '', sm: 'rounded-sm', md: 'rounded-md', lg: 'rounded-lg', full: 'rounded-full' };
 
@@ -476,52 +477,98 @@ function NavbarPreview({ el, device, publishedPages, draftPages, onNavigatePubli
 
 /* ── Footer ──────────────────────────────────────────────────────────── */
 function FooterPreview({ el, device }) {
-  const links = (el.links || '')
-    .split(',')
-    .map((l) => l.trim())
-    .filter(Boolean);
+  const layout = el.layout || 'simple';
+  const isColumns = layout === 'columns';
+  const groups = getFooterNavigationGroups(el);
+  const socialLinks = parseFooterSocialLinks(el.socialLinks);
+  const columnCount = Math.max(1, Math.min(Number(el.linkColumns) || 3, 4, groups.length || 1));
+  const padding = { sm: 24, md: 40, lg: 56 }[el.padding] || 24;
+  const alignment = layout === 'centered' ? 'center' :
+    ['left', 'center', 'right'].includes(el.textAlign) ? el.textAlign : 'left';
+  const contactEmail = String(el.contactEmail || '').trim();
+  const contactPhone = String(el.contactPhone || '').trim();
+  const contactEmailHref = contactEmail ? normalizeFooterHref(`mailto:${contactEmail}`) : null;
+  const contactPhoneHref = contactPhone ? normalizeFooterHref(`tel:${contactPhone}`) : null;
+  const alignmentClass = alignment === 'left' ? 'items-start' : alignment === 'right' ? 'items-end' : 'items-center';
+  const footerColors = getFooterColors(el);
 
   return (
     <footer
-      className={`w-full px-4 py-4 rounded-lg ${
+      className={`w-full px-6 rounded-lg ${
         el.shadow ? 'shadow-md' : ''
       }`}
       style={{
-        background: el.bg,
-        color: el.color,
-        textAlign: el.textAlign || 'center',
+        background: footerColors.background,
+        color: footerColors.color,
+        textAlign: alignment,
+        paddingTop: padding,
+        paddingBottom: padding,
+        borderTop: el.showDivider ? '1px solid var(--theme-border, rgba(0,0,0,0.12))' : undefined,
       }}
     >
-      {(el.logoUrl || el.brand) && (
-        <div className={`flex items-center gap-2 mb-2 ${
-          el.textAlign === 'left' ? 'justify-start' : el.textAlign === 'right' ? 'justify-end' : 'justify-center'
-        }`}>
-          {el.logoUrl && (
-            <img src={el.logoUrl} alt="footer logo" className="h-7 w-auto object-contain"
-              onError={(e) => { e.target.style.display = 'none'; }} />
-          )}
-          {el.brand && <span className="font-bold">{el.brand}</span>}
-        </div>
-      )}
-
-      {links.length > 0 && (
-        <div className="flex flex-wrap justify-center gap-4 mb-2">
-          {links.map((link, index) => (
-            <span
-              key={index}
-              className={getResponsiveTypographyClasses(el, device)}
-            >
-              {link}
-            </span>
-          ))}
-        </div>
-      )}
-
       <div
-        className={getResponsiveTypographyClasses(el, device)}
+        className={isColumns ? 'mx-auto grid w-full max-w-6xl gap-10' : `mx-auto flex w-full max-w-6xl flex-col ${alignmentClass} gap-5`}
+        style={isColumns ? {
+          gridTemplateColumns: device === 'mobile' ? '1fr' : 'minmax(0, 1.25fr) minmax(0, 2fr)',
+          textAlign: device === 'mobile' ? 'center' : alignment,
+        } : undefined}
       >
-        {el.copyright}
+        <div className={isColumns && device !== 'mobile' ? '' : `flex flex-col ${alignmentClass}`}>
+          {(el.logoUrl || el.brand) && (
+            <div className={`mb-3 flex items-center gap-2 ${
+              isColumns && device !== 'mobile' && alignment === 'left' ? 'justify-start' :
+                isColumns && device !== 'mobile' && alignment === 'right' ? 'justify-end' : 'justify-center'
+            }`}>
+              {el.logoUrl && (
+                <img src={el.logoUrl} alt={el.brand ? `${el.brand} logo` : 'Footer logo'} className="h-8 w-auto object-contain"
+                  onError={(e) => { e.target.style.display = 'none'; }} />
+              )}
+              {el.brand && <span className="text-lg font-bold">{el.brand}</span>}
+            </div>
+          )}
+          {el.description && <p className="mb-4 max-w-sm text-sm leading-relaxed opacity-75">{el.description}</p>}
+          {(contactEmail || contactPhone || el.address) && (
+            <div className="flex flex-col gap-1 text-sm opacity-75">
+              {contactEmailHref && <a href={contactEmailHref} className="hover:underline">{contactEmail}</a>}
+              {contactPhoneHref && <a href={contactPhoneHref} className="hover:underline">{contactPhone}</a>}
+              {el.address && <span>{el.address}</span>}
+            </div>
+          )}
+          {socialLinks.length > 0 && (
+            <div className={`mt-4 flex flex-wrap gap-2 ${isColumns && device !== 'mobile' ? '' : 'justify-center'}`}>
+              {socialLinks.map(({ label, href }) => (
+                <a key={`${label}-${href}`} href={href} target="_blank" rel="noopener noreferrer"
+                  className="rounded-full border border-current/20 px-3 py-1 text-xs opacity-80 hover:opacity-100">
+                  {label}
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {groups.length > 0 && (
+          <nav aria-label="Footer navigation"
+            className={isColumns ? 'grid gap-6' : 'flex flex-wrap justify-center gap-x-8 gap-y-5'}
+            style={isColumns ? { gridTemplateColumns: device === 'mobile' ? '1fr' : `repeat(${columnCount}, minmax(0, 1fr))` } : undefined}>
+            {groups.map((group, groupIndex) => (
+              <div key={`${group.title}-${groupIndex}`} className="flex flex-col gap-2">
+                {group.title && <h3 className="mb-1 text-sm font-semibold">{group.title}</h3>}
+                {group.links.map(({ label, href }) => (
+                  <a key={`${label}-${href}`} href={href} className={`${getResponsiveTypographyClasses(el, device)} opacity-75 hover:opacity-100 hover:underline`}>
+                    {label}
+                  </a>
+                ))}
+              </div>
+            ))}
+          </nav>
+        )}
       </div>
+
+      {el.copyright && (
+        <div className={`mx-auto mt-8 w-full max-w-6xl pt-4 ${el.showDivider ? 'border-t border-current/15' : ''} ${getResponsiveTypographyClasses(el, device)} opacity-70`}>
+          {el.copyright}
+        </div>
+      )}
     </footer>
   );
 }

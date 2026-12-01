@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useDraggable } from '@dnd-kit/core';
-import { AlertCircle, Database, RefreshCw, Save } from 'lucide-react';
+import { AlertCircle, ChevronDown, Database, RefreshCw, Save } from 'lucide-react';
 import { LAYOUT_PALETTE, ELEMENT_PALETTE, BLOCK_PALETTE, DRAG_TYPES } from '../utils/palette';
 import useBuilderStore from '../store/builderStore';
 import { authenticatedFetch } from '../utils/api';
@@ -65,12 +65,51 @@ function SavedComponentItem({ component, isActive, isLoading, onLoad }) {
   );
 }
 
+function SidebarAccordion({ id, title, isOpen, onToggle, className, children }) {
+  return (
+    <section className={className}>
+      <h2 className="mb-1">
+        <button
+          id={`sidebar-${id}-trigger`}
+          type="button"
+          aria-expanded={isOpen}
+          aria-controls={`sidebar-${id}-panel`}
+          onClick={onToggle}
+          className="flex w-full items-center justify-between rounded px-1 py-1 text-left hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
+        >
+          <span className="text-[10px] font-semibold uppercase tracking-widest text-gray-400">
+            {title}
+          </span>
+          <ChevronDown
+            size={14}
+            aria-hidden="true"
+            className={`shrink-0 text-gray-400 transition-transform duration-150 ${isOpen ? '' : 'rotate-180'}`}
+          />
+        </button>
+      </h2>
+      <div
+        id={`sidebar-${id}-panel`}
+        role="region"
+        aria-labelledby={`sidebar-${id}-trigger`}
+        className={isOpen ? 'flex flex-col gap-0.5' : 'hidden'}
+      >
+        {children}
+      </div>
+    </section>
+  );
+}
+
 export default function Sidebar({ onSaveComponent, isSavingComponent }) {
   const [savedComponents, setSavedComponents] = useState([]);
   const [savedComponentsLoading, setSavedComponentsLoading] = useState(true);
   const [savedComponentsError, setSavedComponentsError] = useState('');
   const [loadingComponentId, setLoadingComponentId] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [openSections, setOpenSections] = useState({
+    layout: true,
+    blocks: true,
+    elements: true,
+  });
   const loadComponentFromDb = useBuilderStore((state) => state.loadComponentFromDb);
   const activeDocument = useBuilderStore((state) =>
     state.documents.find((document) => document.id === state.activeDocId)
@@ -120,53 +159,66 @@ export default function Sidebar({ onSaveComponent, isSavingComponent }) {
     }
   };
 
+  const toggleSection = (section) => {
+    setOpenSections((current) => ({ ...current, [section]: !current[section] }));
+  };
+
   return (
     <aside className="w-48 shrink-0 bg-white border-r border-gray-200 flex flex-col overflow-hidden min-h-0">
       <div className="flex-1 overflow-y-auto">
-        <div className="px-3 pt-4 pb-2">
-          <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest mb-1">Layout</p>
-          <div className="flex flex-col gap-0.5">
-            {LAYOUT_PALETTE.map((item) => (
-              <PaletteItem
-                key={item.type}
-                dragId={`palette-${item.type}`}
-                label={item.label}
-                Icon={item.icon}
-                dragData={{ dragType: DRAG_TYPES.LAYOUT, cols: item.cols }}
-              />
-            ))}
-          </div>
-        </div>
+        <SidebarAccordion
+          id="layout"
+          title="Layout"
+          isOpen={openSections.layout}
+          onToggle={() => toggleSection('layout')}
+          className="px-3 pt-4 pb-2"
+        >
+          {LAYOUT_PALETTE.map((item) => (
+            <PaletteItem
+              key={item.type}
+              dragId={`palette-${item.type}`}
+              label={item.label}
+              Icon={item.icon}
+              dragData={{ dragType: DRAG_TYPES.LAYOUT, cols: item.cols }}
+            />
+          ))}
+        </SidebarAccordion>
 
-        <div className="border-t border-gray-100 px-3 pt-4 pb-2">
-          <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest mb-1">Blocks</p>
-          <div className="flex flex-col gap-0.5">
-            {BLOCK_PALETTE.map((item) => (
-              <PaletteItem
-                key={item.type}
-                dragId={`palette-${item.type}`}
-                label={item.label}
-                Icon={item.icon}
-                dragData={{ dragType: DRAG_TYPES.ELEMENT, elementType: item.type }}
-              />
-            ))}
-          </div>
-        </div>
+        <SidebarAccordion
+          id="blocks"
+          title="Blocks"
+          isOpen={openSections.blocks}
+          onToggle={() => toggleSection('blocks')}
+          className="border-t border-gray-100 px-3 pt-3 pb-2"
+        >
+          {BLOCK_PALETTE.map((item) => (
+            <PaletteItem
+              key={item.type}
+              dragId={`palette-${item.type}`}
+              label={item.label}
+              Icon={item.icon}
+              dragData={{ dragType: DRAG_TYPES.ELEMENT, elementType: item.type }}
+            />
+          ))}
+        </SidebarAccordion>
 
-        <div className="border-t border-gray-100 px-3 pt-4 pb-4">
-          <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest mb-1">Elements</p>
-          <div className="flex flex-col gap-0.5">
-            {ELEMENT_PALETTE.map((item) => (
-              <PaletteItem
-                key={item.type}
-                dragId={`palette-${item.type}`}
-                label={item.label}
-                Icon={item.icon}
-                dragData={{ dragType: DRAG_TYPES.ELEMENT, elementType: item.type }}
-              />
-            ))}
-          </div>
-        </div>
+        <SidebarAccordion
+          id="elements"
+          title="Elements"
+          isOpen={openSections.elements}
+          onToggle={() => toggleSection('elements')}
+          className="border-t border-gray-100 px-3 pt-3 pb-4"
+        >
+          {ELEMENT_PALETTE.map((item) => (
+            <PaletteItem
+              key={item.type}
+              dragId={`palette-${item.type}`}
+              label={item.label}
+              Icon={item.icon}
+              dragData={{ dragType: DRAG_TYPES.ELEMENT, elementType: item.type }}
+            />
+          ))}
+        </SidebarAccordion>
 
         <div className="border-t border-gray-100 px-3 pt-4 pb-4">
           <div className="mb-1 flex items-center justify-between">
