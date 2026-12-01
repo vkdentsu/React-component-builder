@@ -1,6 +1,11 @@
 import { Trash2, GripVertical, Copy } from 'lucide-react';
 import ColumnZone from './ColumnZone';
 import useBuilderStore from '../store/builderStore';
+import {
+  getAdvancedAttributes,
+  getAdvancedCssRules,
+  resolveAdvancedStyleObject,
+} from '../utils/advancedStyle';
 
 export default function RowContainer({ row, hops, device }) {
   const { selectedId, selectedType, select, removeRow, duplicateRow } = useBuilderStore();
@@ -8,6 +13,9 @@ export default function RowContainer({ row, hops, device }) {
   const isRowSelected = selectedId === row.id && selectedType === 'row';
   const stackClass = row.stackOnMobile ? 'flex-col sm:flex-row' : 'flex-row';
   const gapClass = `gap-${row.gap || 4}`;
+  const advStyle = resolveAdvancedStyleObject(row.advancedStyle, device);
+  const advAttrs = getAdvancedAttributes(row.advancedStyle, `row-${row.id}`);
+  const advCss = getAdvancedCssRules(row.advancedStyle, `#${advAttrs.id}`);
 
   return (
     <div
@@ -62,7 +70,16 @@ export default function RowContainer({ row, hops, device }) {
       </div>
 
       {/* Columns */}
-      <div className={`flex ${stackClass} ${gapClass} p-3`} style={{ paddingTop: `${(row.paddingY || 2) * 4}px`, paddingBottom: `${(row.paddingY || 2) * 4}px` }}>
+      {advCss && <style>{advCss}</style>}
+      <div
+        id={advAttrs.id}
+        className={`flex ${stackClass} ${gapClass} p-3 ${advAttrs.className}`}
+        style={{
+          paddingTop: `${(row.paddingY || 2) * 4}px`,
+          paddingBottom: `${(row.paddingY || 2) * 4}px`,
+          ...advStyle,
+        }}
+      >
         {row.cols.map((col, colIndex) => (
           <ColumnZone
             key={col.id}

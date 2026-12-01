@@ -34,6 +34,7 @@ import { authenticatedFetch } from '../utils/api';
 import { ensureUserTheme } from '../utils/ensureUserTheme';
 import { generateJSX } from '../utils/codeGen';
 import { deployProjectToVercel } from '../utils/projectDeployment';
+import { tokensToCssRules, tokensToCssString } from '../utils/themeDefaults';
 
 function isHttpsUrl(value) {
   if (typeof value !== 'string') return false;
@@ -226,10 +227,14 @@ export default function CustomBuilder() {
         if (!projectResponse.ok) {
           throw new Error(projectResult.error?.message || 'Could not load the project pages.');
         }
+        const activeTheme = useBuilderStore.getState().activeTheme;
+        const customRules = tokensToCssRules(activeTheme?.configJson);
+        const themeCss = `:root {\n${tokensToCssString(activeTheme?.configJson)}\n}${customRules ? `\n\n${customRules}` : ''}`;
         const result = await deployProjectToVercel(
           pageMeta.projectId,
           projectResult.data.pages || [],
           { id: savedPage.id, rows, globalFont },
+          themeCss,
         );
         setPublishingResults(activeDocId, { deployment: result });
         showToast(result.deploymentUrl

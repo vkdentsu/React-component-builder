@@ -1,3 +1,11 @@
+import {
+  getAdvancedAttributes,
+  getAdvancedCssRules,
+  getResponsiveBoxCssRules,
+  hasAdvancedStyle,
+  resolveAdvancedStyleObject,
+} from './advancedStyle';
+
 const roundedMap = { none: 'rounded-none', sm: 'rounded-sm', md: 'rounded-md', lg: 'rounded-lg', full: 'rounded-full' };
 const paddingMap = { sm: 'px-3 py-1.5', md: 'px-4 py-2', lg: 'px-6 py-3' };
 const alignMap = { left: 'text-left', center: 'text-center', right: 'text-right' };
@@ -122,10 +130,12 @@ const getResponsiveTypographyClasses = (fontSize, fontWeight, lineHeight) => {
 // during a single generateJSX() call and resets at the start of the next.
 let _helperComponents = [];
 let _navbarCounter = 0;
+let _advancedCssRules = [];
 
 function resetHelperRegistry() {
   _helperComponents = [];
   _navbarCounter = 0;
+  _advancedCssRules = [];
 }
 function nextNavbarName() {
   _navbarCounter += 1;
@@ -339,6 +349,25 @@ const formFieldToJSX = (field, indent, index, typography = {}) => {
 };
 
 const elToJSX = (el, indent = '          ') => {
+  if (!hasAdvancedStyle(el.advancedStyle)) {
+    return elInnerToJSX(el, indent);
+  }
+  const inner = elInnerToJSX(el, indent + '  ');
+  const advStyle = resolveAdvancedStyleObject(el.advancedStyle, 'desktop');
+  const advAttrs = getAdvancedAttributes(el.advancedStyle, `el-${el.id}`);
+  const css = [
+    getAdvancedCssRules(el.advancedStyle, `#${advAttrs.id}`),
+    getResponsiveBoxCssRules(el.advancedStyle, `#${advAttrs.id}`),
+  ].filter(Boolean).join('\n');
+  if (css) _advancedCssRules.push(css);
+
+  const idAttr = advAttrs.id ? ` id="${advAttrs.id}"` : '';
+  const clsAttr = advAttrs.className ? ` className="${advAttrs.className}"` : '';
+  const styleAttr = Object.keys(advStyle).length > 0 ? ` style={${JSON.stringify(advStyle)}}` : '';
+  return `${indent}<div${idAttr}${clsAttr}${styleAttr}>\n${inner}\n${indent}</div>`;
+};
+
+const elInnerToJSX = (el, indent = '          ') => {
   const hide = hideClasses(el.hideOn);
   const hc = hide ? ` className="${hide}"` : '';
 
@@ -1062,7 +1091,23 @@ const rowsToJSX = (rows, indent = '      ') => {
       ${indent}  </div>`;
     }).join('\n');
 
-    return `${indent}{/* Row */}\n${indent}<div className="flex ${stackClass} ${gapClass} ${pxClass} ${pyClass}">\n${colsCode}\n${indent}</div>`;
+    let rowAdvAttrs = '';
+    if (hasAdvancedStyle(row.advancedStyle)) {
+      const advStyle = resolveAdvancedStyleObject(row.advancedStyle, 'desktop');
+      const advAttrs = getAdvancedAttributes(row.advancedStyle, `row-${row.id}`);
+      const css = [
+        getAdvancedCssRules(row.advancedStyle, `#${advAttrs.id}`),
+        getResponsiveBoxCssRules(row.advancedStyle, `#${advAttrs.id}`),
+      ].filter(Boolean).join('\n');
+      if (css) _advancedCssRules.push(css);
+      const idAttr = advAttrs.id ? ` id="${advAttrs.id}"` : '';
+      const styleAttr = Object.keys(advStyle).length > 0 ? ` style={${JSON.stringify(advStyle)}}` : '';
+      rowAdvAttrs = `${idAttr}${styleAttr}`;
+    }
+    const rowExtraCls = hasAdvancedStyle(row.advancedStyle) ? getAdvancedAttributes(row.advancedStyle).className : '';
+    const rowCls = `flex ${stackClass} ${gapClass} ${pxClass} ${pyClass}${rowExtraCls ? ` ${rowExtraCls}` : ''}`;
+
+    return `${indent}{/* Row */}\n${indent}<div${rowAdvAttrs} className="${rowCls}">\n${colsCode}\n${indent}</div>`;
   }).join('\n\n');
 };
 
@@ -1077,6 +1122,9 @@ export const generateJSX = (rows, componentName = 'MyComponent', globalFont = "'
   const helpersCode = _helperComponents.length > 0
   ? '\n' + _helperComponents.join('\n\n') + '\n'
   : '';
+  const advancedStyleBlock = _advancedCssRules.length > 0
+    ? `      <style>{\`\n${_advancedCssRules.join('\n\n').replace(/`/g, '\\`')}\n      \`}</style>\n`
+    : '';
 
   return `import React from 'react';
 
@@ -1087,7 +1135,7 @@ export const generateJSX = (rows, componentName = 'MyComponent', globalFont = "'
 export default function ${safeName}() {
   return (
     <div className="compify-root w-full max-w-5xl mx-auto px-4" style={{ fontFamily: "${globalFont}" }}>
-${rowsCode}
+${advancedStyleBlock}${rowsCode}
     </div>
   );
 }
