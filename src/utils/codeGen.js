@@ -5,6 +5,8 @@ import {
   hasAdvancedStyle,
   resolveAdvancedStyleObject,
 } from './advancedStyle';
+import { getFooterColors, getFooterNavigationGroups, normalizeFooterHref, parseFooterSocialLinks } from './footerUtils.js';
+
 
 const roundedMap = { none: 'rounded-none', sm: 'rounded-sm', md: 'rounded-md', lg: 'rounded-lg', full: 'rounded-full' };
 const paddingMap = { sm: 'px-3 py-1.5', md: 'px-4 py-2', lg: 'px-6 py-3' };
@@ -348,6 +350,48 @@ const formFieldToJSX = (field, indent, index, typography = {}) => {
   }
 };
 
+const footerToJSX = (el, indent, hide) => {
+  const layout = ['columns', 'centered', 'simple'].includes(el.layout) ? el.layout : 'simple';
+  const isColumns = layout === 'columns';
+  const groups = getFooterNavigationGroups(el);
+  const socialLinks = parseFooterSocialLinks(el.socialLinks);
+  const columnCount = Math.max(1, Math.min(Number(el.linkColumns) || 3, 4, groups.length || 1));
+  const padding = { sm: 24, md: 40, lg: 56 }[el.padding] || 24;
+  const footerColors = getFooterColors(el);
+  const align = layout === 'centered' ? 'center' :
+    ['left', 'center', 'right'].includes(el.textAlign) ? el.textAlign : 'left';
+  const escapeJsx = (value) => `{${JSON.stringify(String(value ?? ''))}}`;
+  const linkGroupsJSX = groups.map((group) => {
+    const links = group.links.map(({ label, href }) =>
+      `${indent}        <a href={${JSON.stringify(href)}} className="text-sm opacity-75 hover:opacity-100 hover:underline">${escapeJsx(label)}</a>`
+    ).join('\n');
+    return `${indent}      <div className="flex flex-col gap-2">
+${group.title ? `${indent}        <h3 className="mb-1 text-sm font-semibold">${escapeJsx(group.title)}</h3>\n` : ''}${links}
+${indent}      </div>`;
+  }).join('\n');
+  const socialsJSX = socialLinks.map(({ label, href }) =>
+    `${indent}      <a href={${JSON.stringify(href)}} target="_blank" rel="noopener noreferrer" className="rounded-full border border-current/20 px-3 py-1 text-xs opacity-80 hover:opacity-100">${escapeJsx(label)}</a>`
+  ).join('\n');
+  const emailHref = el.contactEmail ? normalizeFooterHref(`mailto:${String(el.contactEmail).trim()}`) : null;
+  const phoneHref = el.contactPhone ? normalizeFooterHref(`tel:${String(el.contactPhone).trim()}`) : null;
+  const linkGridClasses = `grid grid-cols-1 gap-6${columnCount > 1 ? ` sm:grid-cols-2 lg:grid-cols-${columnCount}` : ''}`;
+  const rootClass = `${hide ? `${hide} ` : ''}w-full rounded-lg px-6${el.shadow ? ' shadow-md' : ''}`;
+  const divider = el.showDivider ? '1px solid var(--theme-border, rgba(0,0,0,0.12))' : 'none';
+  const brandContent = `${el.logoUrl || el.brand ? `${indent}      <div className="mb-3 flex items-center gap-2">${el.logoUrl ? `<img src={${JSON.stringify(el.logoUrl)}} alt=${JSON.stringify(el.brand ? `${el.brand} logo` : 'Footer logo')} className="h-8 w-auto object-contain" />` : ''}${el.brand ? `<span className="text-lg font-bold">${escapeJsx(el.brand)}</span>` : ''}</div>\n` : ''}${el.description ? `${indent}      <p className="mb-4 max-w-sm text-sm leading-relaxed opacity-75">${escapeJsx(el.description)}</p>\n` : ''}${emailHref || phoneHref || el.address ? `${indent}      <div className="flex flex-col gap-1 text-sm opacity-75">${emailHref ? `<a href={${JSON.stringify(emailHref)}} className="hover:underline">${escapeJsx(String(el.contactEmail).trim())}</a>` : ''}${phoneHref ? `<a href={${JSON.stringify(phoneHref)}} className="hover:underline">${escapeJsx(String(el.contactPhone).trim())}</a>` : ''}${el.address ? `<span>${escapeJsx(el.address)}</span>` : ''}</div>\n` : ''}${socialLinks.length ? `${indent}      <div className="mt-4 flex flex-wrap gap-2">${socialsJSX}\n${indent}      </div>\n` : ''}`;
+  const alignmentClass = { left: 'items-start', center: 'items-center', right: 'items-end' }[align];
+  const textAlignmentClass = { left: 'text-left', center: 'text-center', right: 'text-right' }[align];
+  const brandAlignmentClass = isColumns
+    ? `flex flex-col items-center text-center md:${alignmentClass} md:${textAlignmentClass}`
+    : `flex flex-col ${alignmentClass} ${textAlignmentClass}`;
+  const mainClass = isColumns ? 'mx-auto grid w-full max-w-6xl grid-cols-1 gap-10 md:grid-cols-[minmax(0,1.25fr)_minmax(0,2fr)]' : `mx-auto flex w-full max-w-6xl flex-col ${alignmentClass} gap-5`;
+  const navClass = isColumns ? linkGridClasses : 'flex flex-wrap justify-center gap-x-8 gap-y-5';
+  const copyright = el.copyright
+    ? `${indent}    <div className="mx-auto mt-8 w-full max-w-6xl pt-4${el.showDivider ? ' border-t border-current/15' : ''} text-sm opacity-70">${escapeJsx(el.copyright)}</div>\n`
+    : '';
+
+  return `${indent}<footer className="${rootClass}" style={{backgroundColor:${JSON.stringify(footerColors.background)},color:${JSON.stringify(footerColors.color)},textAlign:${JSON.stringify(align)},paddingTop:${padding},paddingBottom:${padding},borderTop:${JSON.stringify(divider)}}}>\n${indent}  <div className="${mainClass}">\n${indent}    <div className="${brandAlignmentClass}">\n${brandContent}${indent}    </div>\n${groups.length ? `${indent}    <nav aria-label="Footer navigation" className="${navClass}">\n${linkGroupsJSX}\n${indent}    </nav>\n` : ''}${indent}  </div>\n${copyright}${indent}</footer>`;
+};
+
 const elToJSX = (el, indent = '          ') => {
   if (!hasAdvancedStyle(el.advancedStyle)) {
     return elInnerToJSX(el, indent);
@@ -403,23 +447,22 @@ const elInnerToJSX = (el, indent = '          ') => {
             </span>
           </label>
         </div>`;
-      }
+    }
 
     case "checkbox": {
-        const typographyClasses = getResponsiveTypographyClasses(
-          el.fontSize,
-          el.fontWeight,
-          el.lineHeight
-        );
+      const typographyClasses = getResponsiveTypographyClasses(
+        el.fontSize,
+        el.fontWeight,
+        el.lineHeight
+      );
 
-        return `
-        <div style={{display:"flex",justifyContent:"${
-            el.align === "center"
-              ? "center"
-              : el.align === "right"
-              ? "flex-end"
-              : "flex-start"
-          }"}}>
+      return `
+        <div style={{display:"flex",justifyContent:"${el.align === "center"
+          ? "center"
+          : el.align === "right"
+            ? "flex-end"
+            : "flex-start"
+        }"}}>
           <label className="flex items-center gap-2">
             <input
               type="checkbox"
@@ -443,10 +486,10 @@ const elInnerToJSX = (el, indent = '          ') => {
         el.variant === "success"
           ? "bg-green-50 border border-green-300 text-green-700"
           : el.variant === "warning"
-          ? "bg-yellow-50 border border-yellow-300 text-yellow-700"
-          : el.variant === "error"
-          ? "bg-red-50 border border-red-300 text-red-700"
-          : "bg-blue-50 border border-blue-300 text-blue-700";
+            ? "bg-yellow-50 border border-yellow-300 text-yellow-700"
+            : el.variant === "error"
+              ? "bg-red-50 border border-red-300 text-red-700"
+              : "bg-blue-50 border border-blue-300 text-blue-700";
 
       const closeButton = el.closable
         ? `<button onClick={(e)=>e.currentTarget.closest(".alert-box")?.remove()} className="mt-3 underline ${alertMessageTypography}">Close</button>`
@@ -467,44 +510,39 @@ const elInnerToJSX = (el, indent = '          ') => {
       let loader = "";
 
       if (el.loaderType === "spinner") {
-        loader = `<div className="rounded-full border-4 border-gray-200 animate-spin ${
-          el.size === "sm"
+        loader = `<div className="rounded-full border-4 border-gray-200 animate-spin ${el.size === "sm"
             ? "h-6 w-6"
             : el.size === "lg"
-            ? "h-12 w-12"
-            : "h-8 w-8"
-        }" style={{borderTopColor:"${el.color}",animationDuration:"${el.speed}s"}}></div>`;
+              ? "h-12 w-12"
+              : "h-8 w-8"
+          }" style={{borderTopColor:"${el.color}",animationDuration:"${el.speed}s"}}></div>`;
       } else if (el.loaderType === "dots") {
-        loader = `<div className="flex gap-2">${[0,1,2].map(i => `<span className="${
-          el.size === "sm"
+        loader = `<div className="flex gap-2">${[0, 1, 2].map(i => `<span className="${el.size === "sm"
             ? "w-2 h-2"
             : el.size === "lg"
-            ? "w-4 h-4"
-            : "w-3 h-3"
-        } rounded-full animate-bounce" style={{backgroundColor:"${el.color}",animationDelay:"${i * 0.15}s",animationDuration:"${el.speed}s"}}></span>`).join("")}</div>`;
+              ? "w-4 h-4"
+              : "w-3 h-3"
+          } rounded-full animate-bounce" style={{backgroundColor:"${el.color}",animationDelay:"${i * 0.15}s",animationDuration:"${el.speed}s"}}></span>`).join("")}</div>`;
       } else if (el.loaderType === "pulse") {
-        loader = `<div className="${
-          el.size === "sm"
+        loader = `<div className="${el.size === "sm"
             ? "w-6 h-6"
             : el.size === "lg"
-            ? "w-12 h-12"
-            : "w-8 h-8"
-        } rounded-full animate-pulse" style={{backgroundColor:"${el.color}",animationDuration:"${el.speed}s"}}></div>`;
+              ? "w-12 h-12"
+              : "w-8 h-8"
+          } rounded-full animate-pulse" style={{backgroundColor:"${el.color}",animationDuration:"${el.speed}s"}}></div>`;
       } else if (el.loaderType === "bars") {
-        loader = `<div className="flex items-end gap-1">${[0,1,2,3].map(i => `<span className="${
-          el.size === "sm"
+        loader = `<div className="flex items-end gap-1">${[0, 1, 2, 3].map(i => `<span className="${el.size === "sm"
             ? "w-1 h-5"
             : el.size === "lg"
-            ? "w-2 h-10"
-            : "w-1.5 h-7"
-        } animate-pulse rounded-sm" style={{backgroundColor:"${el.color}",animationDelay:"${i * 0.15}s",animationDuration:"${el.speed}s"}}></span>`).join("")}</div>`;
+              ? "w-2 h-10"
+              : "w-1.5 h-7"
+          } animate-pulse rounded-sm" style={{backgroundColor:"${el.color}",animationDelay:"${i * 0.15}s",animationDuration:"${el.speed}s"}}></span>`).join("")}</div>`;
       }
 
-      return `<div className="flex flex-col items-center justify-center gap-3">${loader}${
-        el.showLabel
+      return `<div className="flex flex-col items-center justify-center gap-3">${loader}${el.showLabel
           ? `<span className="text-sm" style={{color:"${el.color}"}}>${el.label || "Loading..."}</span>`
           : ""
-      }</div>`;
+        }</div>`;
     }
 
     case "toggle": {
@@ -567,7 +605,7 @@ const elInnerToJSX = (el, indent = '          ') => {
         ${indent}  );
       ${indent}})()}`;
     }
-    
+
     case 'text': {
       const typographyClasses = getResponsiveTypographyClasses(el.fontSize, el.fontWeight, el.lineHeight);
       return `${indent}<p${hc} className="${alignMap[el.align] || 'text-left'} ${typographyClasses}" style={{color:'${el.color}'}}>
@@ -589,8 +627,8 @@ const elInnerToJSX = (el, indent = '          ') => {
       return `${indent}<img${hc} src="${el.src}" alt="${el.alt}" className="w-full ${roundedMap[el.rounded] || 'rounded-md'} object-${el.objectFit || 'cover'}" />`;
     case 'card': {
       const imgJSX = el.image ? `${indent}  <img src="${el.image}" alt="${el.imageAlt || ''}" className="w-full h-40 object-cover" />\n` : '';
-      const ctaJSX = el.ctaLabel ? `${indent}    <button className="mt-3 self-start px-4 py-2 rounded-md ${getResponsiveTypographyClasses( el.ctaFontSize, el.ctaFontWeight, el.ctaLineHeight )}" style={{background:'${el.ctaBg}',color:'${el.ctaColor}'}}>${el.ctaLabel}</button>\n` : '';
-      const cardInner = `${indent}<div${hc} className="border border-gray-200 rounded-xl overflow-hidden shadow-sm flex flex-col" style={{background:'${el.bg}'}}>\n${imgJSX}${indent}  <div className="p-4 flex flex-col gap-1">\n${indent}    <p className="${getResponsiveTypographyClasses( el.titleFontSize, el.titleFontWeight, el.titleLineHeight )}" style={{ color:'${el.titleColor || "#111827"}' }} > ${el.title} </p>\n${indent}    <p className="${getResponsiveTypographyClasses( el.subtitleFontSize, el.subtitleFontWeight, el.subtitleLineHeight )}" style={{ color:'${el.subtitleColor || "#6B7280"}' }} > ${el.subtitle} </p>\n${ctaJSX}${indent}  </div>\n${indent}</div>`;
+      const ctaJSX = el.ctaLabel ? `${indent}    <button className="mt-3 self-start px-4 py-2 rounded-md ${getResponsiveTypographyClasses(el.ctaFontSize, el.ctaFontWeight, el.ctaLineHeight)}" style={{background:'${el.ctaBg}',color:'${el.ctaColor}'}}>${el.ctaLabel}</button>\n` : '';
+      const cardInner = `${indent}<div${hc} className="border border-gray-200 rounded-xl overflow-hidden shadow-sm flex flex-col" style={{background:'${el.bg}'}}>\n${imgJSX}${indent}  <div className="p-4 flex flex-col gap-1">\n${indent}    <p className="${getResponsiveTypographyClasses(el.titleFontSize, el.titleFontWeight, el.titleLineHeight)}" style={{ color:'${el.titleColor || "#111827"}' }} > ${el.title} </p>\n${indent}    <p className="${getResponsiveTypographyClasses(el.subtitleFontSize, el.subtitleFontWeight, el.subtitleLineHeight)}" style={{ color:'${el.subtitleColor || "#6B7280"}' }} > ${el.subtitle} </p>\n${ctaJSX}${indent}  </div>\n${indent}</div>`;
       // If a link URL is set, wrap the whole card in an anchor tag.
       return cardInner;
     }
@@ -740,29 +778,29 @@ const elInnerToJSX = (el, indent = '          ') => {
       }`;
     }
 
-case 'popover': {
-  const position = el.popoverContentPosition || "bottom";
-  const buttonTypography = getResponsiveTypographyClasses(el.popoverButtonFontSize || { desktop: 14, tablet: 13, mobile: 12 }, el.popoverButtonFontWeight || { desktop: 'medium', tablet: 'medium', mobile: 'medium' }, el.popoverButtonLineHeight || { desktop: 1.4, tablet: 1.3, mobile: 1.2 });
-  const titleTypography = getResponsiveTypographyClasses(el.popoverTitleFontSize || { desktop: 14, tablet: 13, mobile: 12 }, el.popoverTitleFontWeight || { desktop: 'medium', tablet: 'medium', mobile: 'medium' }, el.popoverTitleLineHeight || { desktop: 1.4, tablet: 1.3, mobile: 1.2 });
-  const bodyTypography = getResponsiveTypographyClasses(el.popoverTextFontSize || { desktop: 12, tablet: 11, mobile: 10 }, el.popoverTextFontWeight || { desktop: 'normal', tablet: 'normal', mobile: 'normal' }, el.popoverTextLineHeight || { desktop: 1.4, tablet: 1.3, mobile: 1.2 });
+    case 'popover': {
+      const position = el.popoverContentPosition || "bottom";
+      const buttonTypography = getResponsiveTypographyClasses(el.popoverButtonFontSize || { desktop: 14, tablet: 13, mobile: 12 }, el.popoverButtonFontWeight || { desktop: 'medium', tablet: 'medium', mobile: 'medium' }, el.popoverButtonLineHeight || { desktop: 1.4, tablet: 1.3, mobile: 1.2 });
+      const titleTypography = getResponsiveTypographyClasses(el.popoverTitleFontSize || { desktop: 14, tablet: 13, mobile: 12 }, el.popoverTitleFontWeight || { desktop: 'medium', tablet: 'medium', mobile: 'medium' }, el.popoverTitleLineHeight || { desktop: 1.4, tablet: 1.3, mobile: 1.2 });
+      const bodyTypography = getResponsiveTypographyClasses(el.popoverTextFontSize || { desktop: 12, tablet: 11, mobile: 10 }, el.popoverTextFontWeight || { desktop: 'normal', tablet: 'normal', mobile: 'normal' }, el.popoverTextLineHeight || { desktop: 1.4, tablet: 1.3, mobile: 1.2 });
 
-  const positionClasses = {
-    top: "bottom-full mb-3 left-1/2 -translate-x-1/2",
-    bottom: "top-full mt-3 left-1/2 -translate-x-1/2",
-    left: "right-full mr-3 top-1/2 -translate-y-1/2",
-    right: "left-full ml-3 top-1/2 -translate-y-1/2"
-  };
+      const positionClasses = {
+        top: "bottom-full mb-3 left-1/2 -translate-x-1/2",
+        bottom: "top-full mt-3 left-1/2 -translate-x-1/2",
+        left: "right-full mr-3 top-1/2 -translate-y-1/2",
+        right: "left-full ml-3 top-1/2 -translate-y-1/2"
+      };
 
-  const arrowClasses = {
-    top: "top-full left-1/2 -translate-x-1/2 border-l-8 border-r-8 border-t-8 border-transparent",
-    bottom: "bottom-full left-1/2 -translate-x-1/2 border-l-8 border-r-8 border-b-8 border-transparent",
-    left: "left-full top-1/2 -translate-y-1/2 border-t-8 border-b-8 border-l-8 border-transparent",
-    right: "right-full top-1/2 -translate-y-1/2 border-t-8 border-b-8 border-r-8 border-transparent"
-  };
+      const arrowClasses = {
+        top: "top-full left-1/2 -translate-x-1/2 border-l-8 border-r-8 border-t-8 border-transparent",
+        bottom: "bottom-full left-1/2 -translate-x-1/2 border-l-8 border-r-8 border-b-8 border-transparent",
+        left: "left-full top-1/2 -translate-y-1/2 border-t-8 border-b-8 border-l-8 border-transparent",
+        right: "right-full top-1/2 -translate-y-1/2 border-t-8 border-b-8 border-r-8 border-transparent"
+      };
 
-  const popoverId = `popover-${Math.random().toString(36).slice(2, 8)}`;
+      const popoverId = `popover-${Math.random().toString(36).slice(2, 8)}`;
 
-  return `${indent}{(() => {
+      return `${indent}{(() => {
     ${indent} const [open, setOpen] = React.useState(false);
     ${indent} const buttonRef = React.useRef(null);
     ${indent} const popoverRef = React.useRef(null);
@@ -862,7 +900,7 @@ case 'popover': {
     ${indent} );
     ${indent}})()
   }`;
-}
+    }
 
     case 'navbar': {
       const navLinkNames = (el.links || '').split(',').map((l) => l.trim()).filter(Boolean);
@@ -951,6 +989,9 @@ ${mobileLinkItems}
       registerHelperComponent(compName, componentDef);
       return `${indent}<${compName} />`;
     }
+
+    case 'footer':
+      return footerToJSX(el, indent, hide);
 
     case 'hero': {
       const alignCls = el.align === 'right' ? 'items-end text-right' : el.align === 'center' ? 'items-center text-center' : 'items-start text-left';
@@ -1073,7 +1114,7 @@ const rowsToJSX = (rows, indent = '      ') => {
       const flexClass = flexRatioToClass(col.flex);
       const badges = col.elements.filter(el => el.type === 'badge');
       const others = col.elements.filter(el => el.type !== 'badge');
-      
+
       const badgeCode = badges
         .map(el => elToJSX(el, indent + '      '))
         .join('\n');
@@ -1120,8 +1161,8 @@ export const generateJSX = (rows, componentName = 'MyComponent', globalFont = "'
   const rowsCode = rowsToJSX(rows, '      ');
 
   const helpersCode = _helperComponents.length > 0
-  ? '\n' + _helperComponents.join('\n\n') + '\n'
-  : '';
+    ? '\n' + _helperComponents.join('\n\n') + '\n'
+    : '';
   const advancedStyleBlock = _advancedCssRules.length > 0
     ? `      <style>{\`\n${_advancedCssRules.join('\n\n').replace(/`/g, '\\`')}\n      \`}</style>\n`
     : '';

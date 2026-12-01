@@ -259,8 +259,18 @@ const defaultElementProps = {
   footer: {
     brand: 'Brand', logoUrl: '', logoAlign: 'left',
     links: 'Privacy Policy, Terms, Contact, Support', submenus: '',
+    layout: 'columns',
+    description: '',
+    linkGroups: 'Company|About=/about, Careers=/careers, Contact=/contact\nResources|Blog=/blog, Help Center=/help\nLegal|Privacy Policy=/privacy, Terms=/terms',
+    linkColumns: 3,
+    socialLinks: '',
+    contactEmail: '',
+    contactPhone: '',
+    address: '',
     copyright: '© 2026 Company',
-    bg: '#111827', color: '#ffffff', textAlign: 'center', shadow: false,
+    showDivider: true,
+    padding: 'md',
+    bg: 'var(--theme-surface, #ffffff)', color: 'var(--theme-text, #0f172a)', textAlign: 'center', shadow: false,
     fontSize: { desktop: 14, tablet: 13, mobile: 12 },
     fontWeight: { desktop: 'medium', tablet: 'medium', mobile: 'medium' },
     lineHeight: { desktop: 1.4, tablet: 1.3, mobile: 1.2 },
@@ -320,6 +330,209 @@ const createDefaultRows = () => {
   footerRow.cols[0].elements.push(makeElement("footer"));
 
   return [navbarRow, heroRow, footerRow];
+};
+
+const createTemplateElement = (type, props) => ({
+  ...makeElement(type),
+  ...props,
+});
+
+const createTemplateRow = (...elements) => {
+  const row = makeRow(1);
+  row.cols[0].elements = elements;
+  return row;
+};
+
+const createLandingPageRows = () => {
+  const [navbarRow, heroRow, footerRow] = createDefaultRows();
+  navbarRow.cols[0].elements[0] = createTemplateElement('navbar', {
+    brand: 'Acme',
+    links: 'Home, Features, Pricing, Contact',
+  });
+  heroRow.cols[0].elements[0] = createTemplateElement('hero', {
+    title: 'Build something remarkable',
+    subtitle: 'A clear introduction to your product, service, or big idea.',
+    ctaLabel: 'Get started',
+  });
+
+  const featuresHeading = createTemplateRow(createTemplateElement('heading', {
+    label: 'Everything you need to get started',
+    align: 'center',
+  }));
+  const featuresRow = makeRow(3);
+  [
+    ['Plan with confidence', 'Bring your ideas and next steps together.'],
+    ['Work more efficiently', 'Spend less time on busywork and more time building.'],
+    ['Grow at your pace', 'A flexible foundation that can grow with your needs.'],
+  ].forEach(([title, subtitle], index) => {
+    featuresRow.cols[index].elements.push(createTemplateElement('card', {
+      title,
+      subtitle,
+      ctaLabel: 'Learn more',
+    }));
+  });
+
+  footerRow.cols[0].elements[0] = createTemplateElement('footer', {
+    brand: 'Acme',
+    copyright: '(c) 2026 Acme. All rights reserved.',
+  });
+
+  return [navbarRow, heroRow, featuresHeading, featuresRow, footerRow];
+};
+
+const createLoginPageRows = () => {
+  const navbarRow = createTemplateRow(createTemplateElement('navbar', {
+    brand: 'Acme',
+    links: 'Home, Help',
+  }));
+  const headingRow = createTemplateRow(createTemplateElement('heading', {
+    label: 'Welcome back',
+    align: 'center',
+  }));
+  const formRow = makeRow(3);
+  formRow.cols[1].elements.push(createTemplateElement('formgroup', {
+    title: 'Sign in to your account',
+    fields: [
+      {
+        label: 'Email address',
+        type: 'input',
+        inputType: 'email',
+        placeholder: 'you@example.com',
+        required: true,
+        icon: 'mail',
+      },
+      {
+        label: 'Password',
+        type: 'input',
+        inputType: 'password',
+        placeholder: 'Enter your password',
+        required: true,
+        icon: 'lock',
+      },
+    ],
+    buttonLabel: 'Sign in',
+  }));
+  const footerRow = createTemplateRow(createTemplateElement('footer', {
+    brand: 'Acme',
+    links: 'Privacy Policy, Help',
+  }));
+
+  return [navbarRow, headingRow, formRow, footerRow];
+};
+
+const createPortfolioPageRows = () => {
+  const [navbarRow, heroRow, footerRow] = createDefaultRows();
+  navbarRow.cols[0].elements[0] = createTemplateElement('navbar', {
+    brand: 'Alex Morgan',
+    links: 'Work, About, Contact',
+  });
+  heroRow.cols[0].elements[0] = createTemplateElement('hero', {
+    title: "Hi, I'm Alex Morgan",
+    subtitle: 'Designer and developer creating thoughtful digital experiences.',
+    ctaLabel: 'Explore my work',
+  });
+
+  const projectsHeading = createTemplateRow(createTemplateElement('heading', {
+    label: 'Selected projects',
+    align: 'center',
+  }));
+  const projectsRow = makeRow(3);
+  [
+    ['Northstar', 'A clean, customer-focused product experience.'],
+    ['Fieldnotes', 'A visual identity and digital home for a creative studio.'],
+    ['Daybreak', 'A simple mobile experience for everyday routines.'],
+  ].forEach(([title, subtitle], index) => {
+    projectsRow.cols[index].elements.push(createTemplateElement('card', {
+      title,
+      subtitle,
+      ctaLabel: 'View project',
+    }));
+  });
+
+  const aboutRow = makeRow(2);
+  aboutRow.cols[0].elements.push(createTemplateElement('heading', {
+    label: 'A little about me',
+  }));
+  aboutRow.cols[1].elements.push(createTemplateElement('text', {
+    label: 'I partner with people and teams to turn complex ideas into useful, polished products. This is a starting point—make it yours.',
+  }));
+  footerRow.cols[0].elements[0] = createTemplateElement('footer', {
+    brand: 'Alex Morgan',
+    links: 'Email, LinkedIn, GitHub',
+    copyright: '(c) 2026 Alex Morgan',
+  });
+
+  return [navbarRow, heroRow, projectsHeading, projectsRow, aboutRow, footerRow];
+};
+
+const createContactPageRows = () => {
+  const [navbarRow, heroRow, footerRow] = createDefaultRows();
+  navbarRow.cols[0].elements[0] = createTemplateElement('navbar', {
+    brand: 'Acme',
+    links: 'Home, About, Contact',
+  });
+  heroRow.cols[0].elements[0] = createTemplateElement('hero', {
+    title: "Let's talk",
+    subtitle: "Have a question or an idea? Send us a message and we'll be in touch.",
+    ctaLabel: 'Contact us',
+  });
+
+  const formRow = makeRow(3);
+  formRow.cols[1].elements.push(createTemplateElement('formgroup', {
+    title: 'Send us a message',
+    fields: [
+      { label: 'Name', type: 'input', placeholder: 'Your name', required: true, icon: 'user' },
+      { label: 'Email address', type: 'input', inputType: 'email', placeholder: 'you@example.com', required: true, icon: 'mail' },
+      { label: 'Message', type: 'textarea', placeholder: 'How can we help?', required: true },
+    ],
+    buttonLabel: 'Send message',
+  }));
+
+  footerRow.cols[0].elements[0] = createTemplateElement('footer', {
+    brand: 'Acme',
+    links: 'Privacy Policy, Support',
+  });
+
+  return [navbarRow, heroRow, formRow, footerRow];
+};
+
+export const PAGE_TEMPLATES = [
+  {
+    id: 'header-hero-footer',
+    name: 'Header, Hero & Footer',
+    createRows: createDefaultRows,
+  },
+  {
+    id: 'landing-page',
+    name: 'Landing Page',
+    createRows: createLandingPageRows,
+  },
+  {
+    id: 'login-page',
+    name: 'Login Page',
+    createRows: createLoginPageRows,
+  },
+  {
+    id: 'portfolio-page',
+    name: 'Portfolio Page',
+    createRows: createPortfolioPageRows,
+  },
+  {
+    id: 'contact-page',
+    name: 'Contact Page',
+    createRows: createContactPageRows,
+  },
+];
+
+export const createPageTemplateRows = (templateId) => {
+  if (!templateId) return [];
+
+  const template = PAGE_TEMPLATES.find((item) => item.id === templateId);
+  if (!template) {
+    throw new Error(`Unknown page template: ${templateId}`);
+  }
+
+  return template.createRows();
 };
 
 const makeDocument = (name = 'My Component') => ({
