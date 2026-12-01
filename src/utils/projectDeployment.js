@@ -41,12 +41,12 @@ export function prepareProjectPagesForDeployment(pages, currentPage) {
   });
 }
 
-export async function deployProjectToVercel(projectId, pages, currentPage) {
+export async function deployProjectToVercel(projectId, pages, currentPage, themeCss = '') {
   const deploymentPages = prepareProjectPagesForDeployment(pages, currentPage);
   const response = await authenticatedFetch('/api/integrations/vercel/deploy-project', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ projectId, pages: deploymentPages }),
+    body: JSON.stringify({ projectId, pages: deploymentPages, themeCss }),
   });
   const result = await response.json();
   if (!response.ok) {

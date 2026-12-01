@@ -1,4 +1,12 @@
+import {
+  getAdvancedAttributes,
+  getAdvancedCssRules,
+  getResponsiveBoxCssRules,
+  hasAdvancedStyle,
+  resolveAdvancedStyleObject,
+} from './advancedStyle';
 import { getFooterColors, getFooterNavigationGroups, normalizeFooterHref, parseFooterSocialLinks } from './footerUtils.js';
+
 
 const roundedMap = { none: 'rounded-none', sm: 'rounded-sm', md: 'rounded-md', lg: 'rounded-lg', full: 'rounded-full' };
 const paddingMap = { sm: 'px-3 py-1.5', md: 'px-4 py-2', lg: 'px-6 py-3' };
@@ -124,10 +132,12 @@ const getResponsiveTypographyClasses = (fontSize, fontWeight, lineHeight) => {
 // during a single generateJSX() call and resets at the start of the next.
 let _helperComponents = [];
 let _navbarCounter = 0;
+let _advancedCssRules = [];
 
 function resetHelperRegistry() {
   _helperComponents = [];
   _navbarCounter = 0;
+  _advancedCssRules = [];
 }
 function nextNavbarName() {
   _navbarCounter += 1;
@@ -383,6 +393,25 @@ ${indent}      </div>`;
 };
 
 const elToJSX = (el, indent = '          ') => {
+  if (!hasAdvancedStyle(el.advancedStyle)) {
+    return elInnerToJSX(el, indent);
+  }
+  const inner = elInnerToJSX(el, indent + '  ');
+  const advStyle = resolveAdvancedStyleObject(el.advancedStyle, 'desktop');
+  const advAttrs = getAdvancedAttributes(el.advancedStyle, `el-${el.id}`);
+  const css = [
+    getAdvancedCssRules(el.advancedStyle, `#${advAttrs.id}`),
+    getResponsiveBoxCssRules(el.advancedStyle, `#${advAttrs.id}`),
+  ].filter(Boolean).join('\n');
+  if (css) _advancedCssRules.push(css);
+
+  const idAttr = advAttrs.id ? ` id="${advAttrs.id}"` : '';
+  const clsAttr = advAttrs.className ? ` className="${advAttrs.className}"` : '';
+  const styleAttr = Object.keys(advStyle).length > 0 ? ` style={${JSON.stringify(advStyle)}}` : '';
+  return `${indent}<div${idAttr}${clsAttr}${styleAttr}>\n${inner}\n${indent}</div>`;
+};
+
+const elInnerToJSX = (el, indent = '          ') => {
   const hide = hideClasses(el.hideOn);
   const hc = hide ? ` className="${hide}"` : '';
 
@@ -418,23 +447,22 @@ const elToJSX = (el, indent = '          ') => {
             </span>
           </label>
         </div>`;
-      }
+    }
 
     case "checkbox": {
-        const typographyClasses = getResponsiveTypographyClasses(
-          el.fontSize,
-          el.fontWeight,
-          el.lineHeight
-        );
+      const typographyClasses = getResponsiveTypographyClasses(
+        el.fontSize,
+        el.fontWeight,
+        el.lineHeight
+      );
 
-        return `
-        <div style={{display:"flex",justifyContent:"${
-            el.align === "center"
-              ? "center"
-              : el.align === "right"
-              ? "flex-end"
-              : "flex-start"
-          }"}}>
+      return `
+        <div style={{display:"flex",justifyContent:"${el.align === "center"
+          ? "center"
+          : el.align === "right"
+            ? "flex-end"
+            : "flex-start"
+        }"}}>
           <label className="flex items-center gap-2">
             <input
               type="checkbox"
@@ -458,10 +486,10 @@ const elToJSX = (el, indent = '          ') => {
         el.variant === "success"
           ? "bg-green-50 border border-green-300 text-green-700"
           : el.variant === "warning"
-          ? "bg-yellow-50 border border-yellow-300 text-yellow-700"
-          : el.variant === "error"
-          ? "bg-red-50 border border-red-300 text-red-700"
-          : "bg-blue-50 border border-blue-300 text-blue-700";
+            ? "bg-yellow-50 border border-yellow-300 text-yellow-700"
+            : el.variant === "error"
+              ? "bg-red-50 border border-red-300 text-red-700"
+              : "bg-blue-50 border border-blue-300 text-blue-700";
 
       const closeButton = el.closable
         ? `<button onClick={(e)=>e.currentTarget.closest(".alert-box")?.remove()} className="mt-3 underline ${alertMessageTypography}">Close</button>`
@@ -482,44 +510,39 @@ const elToJSX = (el, indent = '          ') => {
       let loader = "";
 
       if (el.loaderType === "spinner") {
-        loader = `<div className="rounded-full border-4 border-gray-200 animate-spin ${
-          el.size === "sm"
+        loader = `<div className="rounded-full border-4 border-gray-200 animate-spin ${el.size === "sm"
             ? "h-6 w-6"
             : el.size === "lg"
-            ? "h-12 w-12"
-            : "h-8 w-8"
-        }" style={{borderTopColor:"${el.color}",animationDuration:"${el.speed}s"}}></div>`;
+              ? "h-12 w-12"
+              : "h-8 w-8"
+          }" style={{borderTopColor:"${el.color}",animationDuration:"${el.speed}s"}}></div>`;
       } else if (el.loaderType === "dots") {
-        loader = `<div className="flex gap-2">${[0,1,2].map(i => `<span className="${
-          el.size === "sm"
+        loader = `<div className="flex gap-2">${[0, 1, 2].map(i => `<span className="${el.size === "sm"
             ? "w-2 h-2"
             : el.size === "lg"
-            ? "w-4 h-4"
-            : "w-3 h-3"
-        } rounded-full animate-bounce" style={{backgroundColor:"${el.color}",animationDelay:"${i * 0.15}s",animationDuration:"${el.speed}s"}}></span>`).join("")}</div>`;
+              ? "w-4 h-4"
+              : "w-3 h-3"
+          } rounded-full animate-bounce" style={{backgroundColor:"${el.color}",animationDelay:"${i * 0.15}s",animationDuration:"${el.speed}s"}}></span>`).join("")}</div>`;
       } else if (el.loaderType === "pulse") {
-        loader = `<div className="${
-          el.size === "sm"
+        loader = `<div className="${el.size === "sm"
             ? "w-6 h-6"
             : el.size === "lg"
-            ? "w-12 h-12"
-            : "w-8 h-8"
-        } rounded-full animate-pulse" style={{backgroundColor:"${el.color}",animationDuration:"${el.speed}s"}}></div>`;
+              ? "w-12 h-12"
+              : "w-8 h-8"
+          } rounded-full animate-pulse" style={{backgroundColor:"${el.color}",animationDuration:"${el.speed}s"}}></div>`;
       } else if (el.loaderType === "bars") {
-        loader = `<div className="flex items-end gap-1">${[0,1,2,3].map(i => `<span className="${
-          el.size === "sm"
+        loader = `<div className="flex items-end gap-1">${[0, 1, 2, 3].map(i => `<span className="${el.size === "sm"
             ? "w-1 h-5"
             : el.size === "lg"
-            ? "w-2 h-10"
-            : "w-1.5 h-7"
-        } animate-pulse rounded-sm" style={{backgroundColor:"${el.color}",animationDelay:"${i * 0.15}s",animationDuration:"${el.speed}s"}}></span>`).join("")}</div>`;
+              ? "w-2 h-10"
+              : "w-1.5 h-7"
+          } animate-pulse rounded-sm" style={{backgroundColor:"${el.color}",animationDelay:"${i * 0.15}s",animationDuration:"${el.speed}s"}}></span>`).join("")}</div>`;
       }
 
-      return `<div className="flex flex-col items-center justify-center gap-3">${loader}${
-        el.showLabel
+      return `<div className="flex flex-col items-center justify-center gap-3">${loader}${el.showLabel
           ? `<span className="text-sm" style={{color:"${el.color}"}}>${el.label || "Loading..."}</span>`
           : ""
-      }</div>`;
+        }</div>`;
     }
 
     case "toggle": {
@@ -582,7 +605,7 @@ const elToJSX = (el, indent = '          ') => {
         ${indent}  );
       ${indent}})()}`;
     }
-    
+
     case 'text': {
       const typographyClasses = getResponsiveTypographyClasses(el.fontSize, el.fontWeight, el.lineHeight);
       return `${indent}<p${hc} className="${alignMap[el.align] || 'text-left'} ${typographyClasses}" style={{color:'${el.color}'}}>
@@ -604,8 +627,8 @@ const elToJSX = (el, indent = '          ') => {
       return `${indent}<img${hc} src="${el.src}" alt="${el.alt}" className="w-full ${roundedMap[el.rounded] || 'rounded-md'} object-${el.objectFit || 'cover'}" />`;
     case 'card': {
       const imgJSX = el.image ? `${indent}  <img src="${el.image}" alt="${el.imageAlt || ''}" className="w-full h-40 object-cover" />\n` : '';
-      const ctaJSX = el.ctaLabel ? `${indent}    <button className="mt-3 self-start px-4 py-2 rounded-md ${getResponsiveTypographyClasses( el.ctaFontSize, el.ctaFontWeight, el.ctaLineHeight )}" style={{background:'${el.ctaBg}',color:'${el.ctaColor}'}}>${el.ctaLabel}</button>\n` : '';
-      const cardInner = `${indent}<div${hc} className="border border-gray-200 rounded-xl overflow-hidden shadow-sm flex flex-col" style={{background:'${el.bg}'}}>\n${imgJSX}${indent}  <div className="p-4 flex flex-col gap-1">\n${indent}    <p className="${getResponsiveTypographyClasses( el.titleFontSize, el.titleFontWeight, el.titleLineHeight )}" style={{ color:'${el.titleColor || "#111827"}' }} > ${el.title} </p>\n${indent}    <p className="${getResponsiveTypographyClasses( el.subtitleFontSize, el.subtitleFontWeight, el.subtitleLineHeight )}" style={{ color:'${el.subtitleColor || "#6B7280"}' }} > ${el.subtitle} </p>\n${ctaJSX}${indent}  </div>\n${indent}</div>`;
+      const ctaJSX = el.ctaLabel ? `${indent}    <button className="mt-3 self-start px-4 py-2 rounded-md ${getResponsiveTypographyClasses(el.ctaFontSize, el.ctaFontWeight, el.ctaLineHeight)}" style={{background:'${el.ctaBg}',color:'${el.ctaColor}'}}>${el.ctaLabel}</button>\n` : '';
+      const cardInner = `${indent}<div${hc} className="border border-gray-200 rounded-xl overflow-hidden shadow-sm flex flex-col" style={{background:'${el.bg}'}}>\n${imgJSX}${indent}  <div className="p-4 flex flex-col gap-1">\n${indent}    <p className="${getResponsiveTypographyClasses(el.titleFontSize, el.titleFontWeight, el.titleLineHeight)}" style={{ color:'${el.titleColor || "#111827"}' }} > ${el.title} </p>\n${indent}    <p className="${getResponsiveTypographyClasses(el.subtitleFontSize, el.subtitleFontWeight, el.subtitleLineHeight)}" style={{ color:'${el.subtitleColor || "#6B7280"}' }} > ${el.subtitle} </p>\n${ctaJSX}${indent}  </div>\n${indent}</div>`;
       // If a link URL is set, wrap the whole card in an anchor tag.
       return cardInner;
     }
@@ -755,29 +778,29 @@ const elToJSX = (el, indent = '          ') => {
       }`;
     }
 
-case 'popover': {
-  const position = el.popoverContentPosition || "bottom";
-  const buttonTypography = getResponsiveTypographyClasses(el.popoverButtonFontSize || { desktop: 14, tablet: 13, mobile: 12 }, el.popoverButtonFontWeight || { desktop: 'medium', tablet: 'medium', mobile: 'medium' }, el.popoverButtonLineHeight || { desktop: 1.4, tablet: 1.3, mobile: 1.2 });
-  const titleTypography = getResponsiveTypographyClasses(el.popoverTitleFontSize || { desktop: 14, tablet: 13, mobile: 12 }, el.popoverTitleFontWeight || { desktop: 'medium', tablet: 'medium', mobile: 'medium' }, el.popoverTitleLineHeight || { desktop: 1.4, tablet: 1.3, mobile: 1.2 });
-  const bodyTypography = getResponsiveTypographyClasses(el.popoverTextFontSize || { desktop: 12, tablet: 11, mobile: 10 }, el.popoverTextFontWeight || { desktop: 'normal', tablet: 'normal', mobile: 'normal' }, el.popoverTextLineHeight || { desktop: 1.4, tablet: 1.3, mobile: 1.2 });
+    case 'popover': {
+      const position = el.popoverContentPosition || "bottom";
+      const buttonTypography = getResponsiveTypographyClasses(el.popoverButtonFontSize || { desktop: 14, tablet: 13, mobile: 12 }, el.popoverButtonFontWeight || { desktop: 'medium', tablet: 'medium', mobile: 'medium' }, el.popoverButtonLineHeight || { desktop: 1.4, tablet: 1.3, mobile: 1.2 });
+      const titleTypography = getResponsiveTypographyClasses(el.popoverTitleFontSize || { desktop: 14, tablet: 13, mobile: 12 }, el.popoverTitleFontWeight || { desktop: 'medium', tablet: 'medium', mobile: 'medium' }, el.popoverTitleLineHeight || { desktop: 1.4, tablet: 1.3, mobile: 1.2 });
+      const bodyTypography = getResponsiveTypographyClasses(el.popoverTextFontSize || { desktop: 12, tablet: 11, mobile: 10 }, el.popoverTextFontWeight || { desktop: 'normal', tablet: 'normal', mobile: 'normal' }, el.popoverTextLineHeight || { desktop: 1.4, tablet: 1.3, mobile: 1.2 });
 
-  const positionClasses = {
-    top: "bottom-full mb-3 left-1/2 -translate-x-1/2",
-    bottom: "top-full mt-3 left-1/2 -translate-x-1/2",
-    left: "right-full mr-3 top-1/2 -translate-y-1/2",
-    right: "left-full ml-3 top-1/2 -translate-y-1/2"
-  };
+      const positionClasses = {
+        top: "bottom-full mb-3 left-1/2 -translate-x-1/2",
+        bottom: "top-full mt-3 left-1/2 -translate-x-1/2",
+        left: "right-full mr-3 top-1/2 -translate-y-1/2",
+        right: "left-full ml-3 top-1/2 -translate-y-1/2"
+      };
 
-  const arrowClasses = {
-    top: "top-full left-1/2 -translate-x-1/2 border-l-8 border-r-8 border-t-8 border-transparent",
-    bottom: "bottom-full left-1/2 -translate-x-1/2 border-l-8 border-r-8 border-b-8 border-transparent",
-    left: "left-full top-1/2 -translate-y-1/2 border-t-8 border-b-8 border-l-8 border-transparent",
-    right: "right-full top-1/2 -translate-y-1/2 border-t-8 border-b-8 border-r-8 border-transparent"
-  };
+      const arrowClasses = {
+        top: "top-full left-1/2 -translate-x-1/2 border-l-8 border-r-8 border-t-8 border-transparent",
+        bottom: "bottom-full left-1/2 -translate-x-1/2 border-l-8 border-r-8 border-b-8 border-transparent",
+        left: "left-full top-1/2 -translate-y-1/2 border-t-8 border-b-8 border-l-8 border-transparent",
+        right: "right-full top-1/2 -translate-y-1/2 border-t-8 border-b-8 border-r-8 border-transparent"
+      };
 
-  const popoverId = `popover-${Math.random().toString(36).slice(2, 8)}`;
+      const popoverId = `popover-${Math.random().toString(36).slice(2, 8)}`;
 
-  return `${indent}{(() => {
+      return `${indent}{(() => {
     ${indent} const [open, setOpen] = React.useState(false);
     ${indent} const buttonRef = React.useRef(null);
     ${indent} const popoverRef = React.useRef(null);
@@ -877,7 +900,7 @@ case 'popover': {
     ${indent} );
     ${indent}})()
   }`;
-}
+    }
 
     case 'navbar': {
       const navLinkNames = (el.links || '').split(',').map((l) => l.trim()).filter(Boolean);
@@ -1091,7 +1114,7 @@ const rowsToJSX = (rows, indent = '      ') => {
       const flexClass = flexRatioToClass(col.flex);
       const badges = col.elements.filter(el => el.type === 'badge');
       const others = col.elements.filter(el => el.type !== 'badge');
-      
+
       const badgeCode = badges
         .map(el => elToJSX(el, indent + '      '))
         .join('\n');
@@ -1109,7 +1132,23 @@ const rowsToJSX = (rows, indent = '      ') => {
       ${indent}  </div>`;
     }).join('\n');
 
-    return `${indent}{/* Row */}\n${indent}<div className="flex ${stackClass} ${gapClass} ${pxClass} ${pyClass}">\n${colsCode}\n${indent}</div>`;
+    let rowAdvAttrs = '';
+    if (hasAdvancedStyle(row.advancedStyle)) {
+      const advStyle = resolveAdvancedStyleObject(row.advancedStyle, 'desktop');
+      const advAttrs = getAdvancedAttributes(row.advancedStyle, `row-${row.id}`);
+      const css = [
+        getAdvancedCssRules(row.advancedStyle, `#${advAttrs.id}`),
+        getResponsiveBoxCssRules(row.advancedStyle, `#${advAttrs.id}`),
+      ].filter(Boolean).join('\n');
+      if (css) _advancedCssRules.push(css);
+      const idAttr = advAttrs.id ? ` id="${advAttrs.id}"` : '';
+      const styleAttr = Object.keys(advStyle).length > 0 ? ` style={${JSON.stringify(advStyle)}}` : '';
+      rowAdvAttrs = `${idAttr}${styleAttr}`;
+    }
+    const rowExtraCls = hasAdvancedStyle(row.advancedStyle) ? getAdvancedAttributes(row.advancedStyle).className : '';
+    const rowCls = `flex ${stackClass} ${gapClass} ${pxClass} ${pyClass}${rowExtraCls ? ` ${rowExtraCls}` : ''}`;
+
+    return `${indent}{/* Row */}\n${indent}<div${rowAdvAttrs} className="${rowCls}">\n${colsCode}\n${indent}</div>`;
   }).join('\n\n');
 };
 
@@ -1122,8 +1161,11 @@ export const generateJSX = (rows, componentName = 'MyComponent', globalFont = "'
   const rowsCode = rowsToJSX(rows, '      ');
 
   const helpersCode = _helperComponents.length > 0
-  ? '\n' + _helperComponents.join('\n\n') + '\n'
-  : '';
+    ? '\n' + _helperComponents.join('\n\n') + '\n'
+    : '';
+  const advancedStyleBlock = _advancedCssRules.length > 0
+    ? `      <style>{\`\n${_advancedCssRules.join('\n\n').replace(/`/g, '\\`')}\n      \`}</style>\n`
+    : '';
 
   return `import React from 'react';
 
@@ -1134,7 +1176,7 @@ export const generateJSX = (rows, componentName = 'MyComponent', globalFont = "'
 export default function ${safeName}() {
   return (
     <div className="compify-root w-full max-w-5xl mx-auto px-4" style={{ fontFamily: "${globalFont}" }}>
-${rowsCode}
+${advancedStyleBlock}${rowsCode}
     </div>
   );
 }
