@@ -36,9 +36,14 @@ function styleRule(group) {
 }
 
 export default function ThemePreview({ tokens }) {
-  const { colors, typography, spacing, borderRadius } = tokens;
+  const { colors, typography, spacing, borderRadius, shadows = {}, components = {} } = tokens;
   const fontFamily = typography.fonts?.primary || typography.fontFamily || 'Inter';
   const configStyles = tokens.configStyles || [];
+  const btnComp = components.button || {};
+  const cardComp = components.card || {};
+  const inputComp = components.input || {};
+  const cardShadow = shadows[cardComp.shadow] || cardComp.shadow || shadows.sm || 'none';
+  const btnShadow = shadows[btnComp.shadow] || btnComp.shadow || 'none';
   return (
     <aside className="flex min-h-0 min-w-0 flex-col overflow-y-auto border-t border-slate-200 bg-slate-50/70 lg:w-[40%] lg:border-l lg:border-t-0">
       <div className="shrink-0 border-b border-slate-200 bg-white px-5 py-4">
@@ -64,20 +69,20 @@ export default function ThemePreview({ tokens }) {
             <a href="#" onClick={(event) => event.preventDefault()} className="mt-2 inline-block underline" style={textStyle(typography, 'link', 'link')}>Sample link</a>
           </section>
 
-          <article className="space-y-3 border p-4" style={{ backgroundColor: colors.surface, borderColor: colors.border, borderRadius: borderRadius.md, padding: spacing.componentGap }}>
+          <article className="space-y-3 border p-4" style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: cardComp.borderWidth || '1px', borderRadius: cardComp.borderRadius || borderRadius.md, padding: cardComp.padding || spacing.componentGap, boxShadow: cardShadow }}>
             <div className="flex items-start justify-between gap-2">
               <div><h2 style={textStyle(typography, 'h3', 'heading')}>Content Card</h2><p className="mt-1" style={{ ...textStyle(typography, 'paragraph', 'body'), color: colors.textMuted }}>A reusable surface with clear hierarchy and comfortable spacing.</p></div>
               <span className="rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-medium text-emerald-700" style={{ borderRadius: borderRadius.full }}>Active</span>
             </div>
             <div className="flex flex-wrap gap-2">
-              <button type="button" className="px-3 py-2 text-white" style={{ backgroundColor: colors.primary, border: 0, borderRadius: borderRadius.md, ...textStyle(typography, 'primaryButton', 'button') }}>Primary Button</button>
-              <button type="button" className="border px-3 py-2" style={{ backgroundColor: colors.background, borderColor: colors.border, color: colors.text, borderRadius: borderRadius.md, ...textStyle(typography, 'secondaryButton', 'button') }}>Secondary Button</button>
+              <button type="button" className="px-3 py-2 text-white" style={{ backgroundColor: colors.primary, border: `${btnComp.borderWidth || '0px'} solid ${colors.primary}`, borderRadius: btnComp.borderRadius || borderRadius.md, padding: `${btnComp.paddingY || '8px'} ${btnComp.paddingX || '14px'}`, boxShadow: btnShadow, ...textStyle(typography, 'primaryButton', 'button') }}>Primary Button</button>
+              <button type="button" className="border px-3 py-2" style={{ backgroundColor: colors.background, borderColor: colors.border, color: colors.text, borderRadius: btnComp.borderRadius || borderRadius.md, padding: `${btnComp.paddingY || '8px'} ${btnComp.paddingX || '14px'}`, ...textStyle(typography, 'secondaryButton', 'button') }}>Secondary Button</button>
             </div>
           </article>
 
           <label className="block space-y-1 text-[11px] font-medium" style={{ color: colors.textMuted }}>
             Sample Input Field
-            <input readOnly value="Enter a value" className="w-full border px-3 py-2 text-xs" style={{ backgroundColor: colors.background, borderColor: colors.border, borderRadius: borderRadius.sm, color: colors.text, fontSize: size(typography, 'paragraph', 'bodySmall') }} />
+            <input readOnly value="Enter a value" className="w-full border px-3 py-2 text-xs" style={{ backgroundColor: colors.background, borderColor: colors.border, borderWidth: inputComp.borderWidth || '1px', borderRadius: inputComp.borderRadius || borderRadius.sm, padding: `${inputComp.paddingY || '8px'} ${inputComp.paddingX || '12px'}`, color: colors.text, fontSize: size(typography, 'paragraph', 'bodySmall') }} />
           </label>
 
           <label className="block space-y-1 text-[11px] font-medium" style={{ color: colors.textMuted }}>

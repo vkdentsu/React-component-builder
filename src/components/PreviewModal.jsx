@@ -3,6 +3,11 @@ import { X, Monitor, Tablet, Smartphone } from 'lucide-react';
 import ElementPreview from './ElementPreview';
 import useBuilderStore from '../store/builderStore';
 import ThemeProvider from './ThemeProvider';
+import {
+  getAdvancedAttributes,
+  getAdvancedCssRules,
+  resolveAdvancedStyleObject,
+} from '../utils/advancedStyle';
 
 const DEVICES = [
   { id: 'desktop', label: 'Desktop', Icon: Monitor,    width: '100%'  },
@@ -19,16 +24,22 @@ function PreviewElement({ el, device }) {
     (device === 'desktop' && hideOn.desktop);
   if (hidden) return null;
 
+  const advStyle = resolveAdvancedStyleObject(el.advancedStyle, device);
+  const advAttrs = getAdvancedAttributes(el.advancedStyle, `el-${el.id}`);
+  const advCss = getAdvancedCssRules(el.advancedStyle, `#${advAttrs.id}`);
+
   if (el.type === 'container') {
     return (
-      <div style={{ width: '100%' }}>
+      <div id={advAttrs.id} className={advAttrs.className || undefined} style={{ width: '100%', ...advStyle }}>
+        {advCss && <style>{advCss}</style>}
         <PreviewRows rows={el.rows || []} device={device} />
       </div>
     );
   }
 
   return (
-    <div style={{ width: '100%' }}>
+    <div id={advAttrs.id} className={advAttrs.className || undefined} style={{ width: '100%', ...advStyle }}>
+      {advCss && <style>{advCss}</style>}
       <ElementPreview el={el} isSelected={false} device={device} />
     </div>
   );
@@ -126,22 +137,32 @@ function PreviewRow({ row, device }) {
       : device === "tablet"
       ? gap.tablet
       : gap.desktop;
-  return (
-    <div style={{
-        display: "flex",
-        flexDirection: isStacked ? "column" : "row",
-        gap: columnGap * 4,
-        paddingTop: paddingY * 4,
-        paddingBottom: paddingY * 4,
+  const advStyle = resolveAdvancedStyleObject(row.advancedStyle, device);
+  const advAttrs = getAdvancedAttributes(row.advancedStyle, `row-${row.id}`);
+  const advCss = getAdvancedCssRules(row.advancedStyle, `#${advAttrs.id}`);
 
-        paddingLeft: paddingX * 4,
-        paddingRight: paddingX * 4,
-      }}>
-      
-      {row.cols.map((col) => (
-        <PreviewCol key={col.id} col={col} device={device} />
-      ))}
-    </div>
+  return (
+    <>
+      {advCss && <style>{advCss}</style>}
+      <div
+        id={advAttrs.id}
+        className={advAttrs.className || undefined}
+        style={{
+          display: "flex",
+          flexDirection: isStacked ? "column" : "row",
+          gap: columnGap * 4,
+          paddingTop: paddingY * 4,
+          paddingBottom: paddingY * 4,
+          paddingLeft: paddingX * 4,
+          paddingRight: paddingX * 4,
+          ...advStyle,
+        }}
+      >
+        {row.cols.map((col) => (
+          <PreviewCol key={col.id} col={col} device={device} />
+        ))}
+      </div>
+    </>
   );
 }
 
