@@ -1,11 +1,16 @@
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import "./Home.scss";
 import BrandLogo from "../components/BrandLogo";
 import HomeAnimation from "../components/DesignAnimation";
 import ComponentAnimation from "../components/ComponentAnimation";
+import { getAuthUser, hasUnexpiredAuthToken } from "../utils/auth";
 
 export default function Home() {
   const navigate = useNavigate();
+  const currentUser = hasUnexpiredAuthToken() ? getAuthUser() : null;
+  const profileDisplayName =
+    currentUser?.name?.trim() || currentUser?.email || "My Profile";
+
   return (
     <div className="compifyHome">
       <div className="wrap">
@@ -17,6 +22,16 @@ export default function Home() {
             <a href="#get-started">Get started</a>
             <a href="#design-workflow">Build Using Design</a>
             <a href="#component-workflow">Build Using Components</a>
+            {currentUser ? (
+              <Link
+                to="/dashboard"
+                aria-label={`Open profile for ${profileDisplayName}`}
+              >
+                {profileDisplayName}
+              </Link>
+            ) : (
+              <Link to="/login">Sign In</Link>
+            )}
           </div>
         </nav>
 

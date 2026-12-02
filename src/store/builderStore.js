@@ -1854,4 +1854,4 @@ if (!useBuilderStore.getState().activeDocId) {
 }
 
 export default useBuilderStore;
-export { makeElement, defaultElementProps };
+export { makeElement, makeRow, defaultElementProps };

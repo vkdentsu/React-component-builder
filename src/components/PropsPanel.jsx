@@ -1579,6 +1579,16 @@ function FooterProps({ el, update }) {
   );
 }
 
+function GeneratedJsxProps({ el }) {
+  return (
+    <Section title="Design component">
+      <p className="text-xs leading-relaxed text-gray-500">
+        {el.componentName || "Generated component"} is a JSX-backed block. It can be moved and reused, but its generated markup is not editable as individual builder elements.
+      </p>
+    </Section>
+  );
+}
+
 /* Panel registry */
 const PANELS = {
   button:    ButtonProps,
@@ -1600,6 +1610,7 @@ const PANELS = {
   hero:      HeroProps,
   formgroup: FormGroupProps,
   footer:    FooterProps,
+  'generated-jsx': GeneratedJsxProps,
 };
 
 /* ── Main export */
