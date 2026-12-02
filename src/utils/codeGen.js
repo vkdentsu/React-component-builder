@@ -6,6 +6,7 @@ import {
   resolveAdvancedStyleObject,
 } from './advancedStyle';
 import { getFooterColors, getFooterNavigationGroups, normalizeFooterHref, parseFooterSocialLinks } from './footerUtils.js';
+import { createGeneratedJsxPreviewDocument } from './generatedJsxPreview.js';
 
 
 const roundedMap = { none: 'rounded-none', sm: 'rounded-sm', md: 'rounded-md', lg: 'rounded-lg', full: 'rounded-full' };
@@ -416,6 +417,12 @@ const elInnerToJSX = (el, indent = '          ') => {
   const hc = hide ? ` className="${hide}"` : '';
 
   switch (el.type) {
+    case 'generated-jsx': {
+      const previewDocument = createGeneratedJsxPreviewDocument(el.componentName, el.jsx);
+      const title = JSON.stringify(`${el.componentName || 'Generated'} component`);
+      return `${indent}<iframe title={${title}} sandbox="allow-scripts" srcDoc={${JSON.stringify(previewDocument)}} style={{display:"block",width:"100%",height:"560px",border:0}} />`;
+    }
+
     case 'button': {
       const r = roundedMap[el.rounded] || 'rounded-md';
       const p = paddingMap[el.padding] || 'px-4 py-2';

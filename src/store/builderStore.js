@@ -663,11 +663,21 @@ const useBuilderStore = create(
       loadPageFromDb: async (pageRecord) => {
         if (!pageRecord) return;
         const rawContent = pageRecord.contentJson || {};
-        const rawRows = Array.isArray(rawContent.rows)
-          ? rawContent.rows
-          : Array.isArray(rawContent)
-            ? rawContent
-            : [];
+        let rawRows;
+        if (rawContent.type === 'generated-jsx' && typeof rawContent.jsx === 'string') {
+          const row = makeRow(1);
+          const generatedElement = makeElement('generated-jsx');
+          generatedElement.componentName = pageRecord.name || 'Generated Component';
+          generatedElement.jsx = rawContent.jsx;
+          row.cols[0].elements.push(generatedElement);
+          rawRows = [row];
+        } else {
+          rawRows = Array.isArray(rawContent.rows)
+            ? rawContent.rows
+            : Array.isArray(rawContent)
+              ? rawContent
+              : [];
+        }
         const sanitizedRows = migrateRows(sanitizeRows(rawRows));
         const docName = pageRecord.name || 'Page';
 
@@ -756,8 +766,8 @@ const useBuilderStore = create(
         });
       },
 
-      initNewDbPage: ({ name = 'New Page', slug = 'new-page', themeId = '' } = {}) => {
-        const doc = makeDocument(name);
+      initNewDbPage: ({ name = 'New Page', slug = 'new-page', themeId = '', rows = [] } = {}) => {
+        const doc = { ...makeDocument(name), rows };
         const defaultId = get().defaultThemeId;
         const defaultTheme = get().availableThemes.find((t) => t.id === defaultId)
           || get().availableThemes[0]
@@ -779,7 +789,7 @@ const useBuilderStore = create(
           },
           documents: [doc],
           activeDocId: doc.id,
-          rows: doc.rows,
+          rows,
           selectedId: null,
           selectedType: null,
           _history: { past: [], future: [] },
@@ -1854,4 +1864,4 @@ if (!useBuilderStore.getState().activeDocId) {
 }
 
 export default useBuilderStore;
-export { makeElement, defaultElementProps };
+export { makeElement, makeRow, defaultElementProps };
