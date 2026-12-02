@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useDraggable } from '@dnd-kit/core';
-import { AlertCircle, ChevronDown, Database, RefreshCw, Save } from 'lucide-react';
+import { AlertCircle, ChevronDown, Database, Eye, RefreshCw, Save } from 'lucide-react';
 import { LAYOUT_PALETTE, ELEMENT_PALETTE, BLOCK_PALETTE, DRAG_TYPES } from '../utils/palette';
 import useBuilderStore from '../store/builderStore';
 import { authenticatedFetch } from '../utils/api';
+import SavedComponentPreviewModal from './SavedComponentPreviewModal';
 
 function PaletteItem({ label, Icon, dragData, dragId }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
@@ -28,7 +29,7 @@ function PaletteItem({ label, Icon, dragData, dragId }) {
   );
 }
 
-function SavedComponentItem({ component, isActive, isLoading, onLoad }) {
+function SavedComponentItem({ component, isActive, isLoading, onLoad, onPreview }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `saved-component-${component.id}`,
     data: {
@@ -40,28 +41,40 @@ function SavedComponentItem({ component, isActive, isLoading, onLoad }) {
   });
 
   return (
-    <button
-      ref={setNodeRef}
-      {...listeners}
-      {...attributes}
-      type="button"
-      onClick={onLoad}
-      disabled={isLoading}
-      title={`Drag ${component.name} onto the page, or click to open it`}
-      className={`flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm select-none transition-colors disabled:cursor-wait disabled:opacity-60 ${
-        isDragging
-          ? 'border-emerald-200 bg-emerald-50 opacity-50'
-          : isActive
-            ? 'border-emerald-100 bg-emerald-50'
-            : 'border-transparent hover:bg-gray-100'
-      }`}
-    >
-      <Database size={15} className="shrink-0 text-emerald-600" />
-      <span className={`flex-1 truncate ${isActive ? 'font-medium text-emerald-800' : 'text-gray-700'}`}>
-        {isLoading ? 'Loading...' : component.name}
-      </span>
-      <span className="shrink-0 text-[10px] text-gray-400">v{component.version}</span>
-    </button>
+    <div className="flex items-center gap-1">
+      <button
+        ref={setNodeRef}
+        {...listeners}
+        {...attributes}
+        type="button"
+        onClick={onLoad}
+        disabled={isLoading}
+        title={`Drag ${component.name} onto the page, or click to open it`}
+        className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm select-none transition-colors disabled:cursor-wait disabled:opacity-60 ${
+          isDragging
+            ? 'border-emerald-200 bg-emerald-50 opacity-50'
+            : isActive
+              ? 'border-emerald-100 bg-emerald-50'
+              : 'border-transparent hover:bg-gray-100'
+        }`}
+      >
+        <Database size={15} className="shrink-0 text-emerald-600" />
+        <span className={`flex-1 truncate ${isActive ? 'font-medium text-emerald-800' : 'text-gray-700'}`}>
+          {isLoading ? 'Loading...' : component.name}
+        </span>
+        <span className="shrink-0 text-[10px] text-gray-400">v{component.version}</span>
+      </button>
+      <button
+        type="button"
+        onClick={onPreview}
+        disabled={isLoading}
+        title={`Preview ${component.name}`}
+        aria-label={`Preview ${component.name}`}
+        className="shrink-0 rounded-md p-1.5 text-gray-400 hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-50"
+      >
+        <Eye size={14} />
+      </button>
+    </div>
   );
 }
 
@@ -101,7 +114,8 @@ function SidebarAccordion({ id, title, isOpen, onToggle, className, children }) 
 
 export default function Sidebar({ onSaveComponent, isSavingComponent, guestMode = false }) {
   const [savedComponents, setSavedComponents] = useState([]);
-  const [savedComponentsLoading, setSavedComponentsLoading] = useState(!guestMode);
+  const [previewComponentId, setPreviewComponentId] = useState(null);
+  const [savedComponentsLoading, setSavedComponentsLoading] = useState(true);
   const [savedComponentsError, setSavedComponentsError] = useState('');
   const [loadingComponentId, setLoadingComponentId] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -166,6 +180,7 @@ export default function Sidebar({ onSaveComponent, isSavingComponent, guestMode 
   };
 
   return (
+    <>
     <aside className="w-48 shrink-0 bg-white border-r border-gray-200 flex flex-col overflow-hidden min-h-0">
       <div className="flex-1 overflow-y-auto">
         <SidebarAccordion
@@ -256,6 +271,7 @@ export default function Sidebar({ onSaveComponent, isSavingComponent, guestMode 
                 isActive={activeDocument?.dbComponentId === component.id}
                 isLoading={loadingComponentId !== null}
                 onLoad={() => retrieveSavedComponent(component.id)}
+                onPreview={() => setPreviewComponentId(component.id)}
               />
             ))}
           </div>
@@ -282,5 +298,12 @@ export default function Sidebar({ onSaveComponent, isSavingComponent, guestMode 
         </div>
       )}
     </aside>
+    {previewComponentId && (
+      <SavedComponentPreviewModal
+        componentId={previewComponentId}
+        onClose={() => setPreviewComponentId(null)}
+      />
+    )}
+    </>
   );
 }
