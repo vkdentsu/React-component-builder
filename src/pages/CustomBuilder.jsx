@@ -430,6 +430,23 @@ export default function CustomBuilder() {
     }
   };
 
+  const handleSaveAsPage = () => {
+    const name = activeDocument?.name?.trim() || 'Component page';
+    const slug = name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'component-page';
+
+    initNewDbPage({
+      name,
+      slug,
+      themeId: activeTheme?.id || '',
+      rows,
+    });
+    setPageSettingsOpen(true);
+    setPreviewOpen(false);
+  };
+
   // Publish or Preview as Published Handler in Page Builder
   const handlePublishOrPreviewPage = async (openAfterPublish = false) => {
     if (pageMeta?.status === 'PUBLISHED' && pageMeta?.slug) {
@@ -959,7 +976,11 @@ export default function CustomBuilder() {
       />
       <ExportJsonModal open={exportJsonOpen} onClose={() => setExportJsonOpen(false)} />
       <ImportJsonModal open={importJsonOpen} onClose={() => setImportJsonOpen(false)} />
-      <PreviewModal open={previewOpen} onClose={() => setPreviewOpen(false)} />
+      <PreviewModal
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        onSaveAsPage={isComponentMode ? handleSaveAsPage : undefined}
+      />
 
       {/* Floating Toast Notification */}
       {toast && (

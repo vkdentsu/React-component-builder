@@ -1579,11 +1579,20 @@ function FooterProps({ el, update }) {
   );
 }
 
-function GeneratedJsxProps({ el }) {
+function GeneratedJsxProps({ el, update }) {
   return (
-    <Section title="Design component">
-      <p className="text-xs leading-relaxed text-gray-500">
-        {el.componentName || "Generated component"} is a JSX-backed block. It can be moved and reused, but its generated markup is not editable as individual builder elements.
+    <Section title="Editable JSX">
+      <Field label={`${el.componentName || 'Generated component'} source`}>
+        <textarea
+          value={el.jsx || ''}
+          onChange={(event) => update({ jsx: event.target.value })}
+          rows={18}
+          spellCheck={false}
+          className="w-full resize-y rounded-md border border-gray-200 bg-white px-2.5 py-2 font-mono text-[11px] leading-5 focus:outline-none focus:ring-2 focus:ring-blue-300"
+        />
+      </Field>
+      <p className="text-[10px] leading-relaxed text-gray-400">
+        Edit the component JSX here. The canvas preview updates as you type; syntax errors appear in the preview.
       </p>
     </Section>
   );

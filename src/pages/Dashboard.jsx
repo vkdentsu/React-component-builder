@@ -38,6 +38,8 @@ import useBuilderStore, { createPageTemplateRows, PAGE_TEMPLATES } from '../stor
 import ConfigurationAndThemes from "./ConfigurationAndThemes";
 import MediaAssets from "../components/MediaAssets";
 import Projects from "./Projects";
+import SavedComponentPreviewModal from "../components/SavedComponentPreviewModal";
+import SavedPagePreviewModal from "../components/SavedPagePreviewModal";
 
 const isDesignConvertedPage = (page) => page.contentJson?.type === 'generated-jsx';
 
@@ -132,7 +134,10 @@ export default function Dashboard({ initialTab = 'dashboard' }) {
     // Notification Toast
     const [toast, setToast] = useState(null);
     const [openingComponentId, setOpeningComponentId] = useState(null);
+    const [previewComponentId, setPreviewComponentId] = useState(null);
     const [openingPageId, setOpeningPageId] = useState(null);
+    const [previewingPageId, setPreviewingPageId] = useState(null);
+    const [previewPage, setPreviewPage] = useState(null);
     const [updatingPageThemeId, setUpdatingPageThemeId] = useState(null);
     const [publishingPageId, setPublishingPageId] = useState(null);
     const [pageToMove, setPageToMove] = useState(null);
@@ -533,7 +538,7 @@ export default function Dashboard({ initialTab = 'dashboard' }) {
         }
     };
 
-    // Open a page in the editor appropriate to its content type.
+    // Open a page in the builder appropriate to its content type.
     const handleOpenPage = async (page) => {
         setOpeningPageId(page.id);
         try {
@@ -550,16 +555,6 @@ export default function Dashboard({ initialTab = 'dashboard' }) {
                 throw new Error('Could not open this page.');
             }
 
-            if (isDesignConvertedPage(pageRecord)) {
-                navigate('/preview', {
-                    state: {
-                        pageName: pageRecord.name,
-                        generatedJSX: pageRecord.contentJson.jsx,
-                    },
-                });
-                return;
-            }
-
             if (pageRecord?.themeId) {
                 useBuilderStore.getState().selectTheme(pageRecord.themeId);
             }
@@ -568,6 +563,37 @@ export default function Dashboard({ initialTab = 'dashboard' }) {
             showToast(err.message || 'Could not open this page.', 'error');
         } finally {
             setOpeningPageId(null);
+        }
+    };
+
+    const handlePreviewPage = async (page) => {
+        setPreviewingPageId(page.id);
+        try {
+            const response = await authenticatedFetch(`/api/pages/${page.id}`);
+            const result = await response.json();
+            if (!response.ok) {
+                throw new Error(result.error?.message || 'Could not preview this page.');
+            }
+
+            const pageRecord = result.data;
+            if (!pageRecord?.id) {
+                throw new Error('Could not preview this page.');
+            }
+
+            if (isDesignConvertedPage(pageRecord)) {
+                navigate('/preview', {
+                    state: {
+                        pageName: pageRecord.name,
+                        generatedJSX: pageRecord.contentJson.jsx,
+                    },
+                });
+            } else {
+                setPreviewPage(pageRecord);
+            }
+        } catch (err) {
+            showToast(err.message || 'Could not preview this page.', 'error');
+        } finally {
+            setPreviewingPageId(null);
         }
     };
 
@@ -767,7 +793,7 @@ export default function Dashboard({ initialTab = 'dashboard' }) {
                                     </div>
                                     {isDesignConversion && (
                                         <p className="ml-10 mt-1 max-w-xs text-[11px] font-normal leading-4 text-violet-700">
-                                            Created using design conversion; this page cannot be edited in the Page Builder.
+                                            Generated JSX is editable in the Page Builder's JSX editor.
                                         </p>
                                     )}
                                 </td>
@@ -889,36 +915,26 @@ export default function Dashboard({ initialTab = 'dashboard' }) {
 
                                         <button
                                             type="button"
+                                            onClick={() => handlePreviewPage(page)}
+                                            disabled={previewingPageId === page.id}
+                                            title={`Preview ${page.name}`}
+                                            aria-label={`Preview ${page.name}`}
+                                            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-violet-700 hover:bg-violet-50 border border-violet-200 transition-colors whitespace-nowrap disabled:opacity-60 disabled:cursor-wait"
+                                        >
+                                            <Eye size={13} />
+                                            <span>{previewingPageId === page.id ? 'Previewing...' : 'Preview'}</span>
+                                        </button>
+
+                                        <button
+                                            type="button"
                                             onClick={() => handleOpenPage(page)}
                                             disabled={openingPageId === page.id}
-                                            title={
-                                                openingPageId === page.id
-                                                    ? 'Opening page...'
-                                                    : isDesignConversion
-                                                        ? 'Preview design-converted page'
-                                                        : 'Edit in Builder'
-                                            }
-                                            aria-label={
-                                                openingPageId === page.id
-                                                    ? 'Opening page'
-                                                    : isDesignConversion
-                                                        ? `Preview ${page.name}`
-                                                        : `Edit ${page.name} in Builder`
-                                            }
-                                            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-semibold border transition-colors whitespace-nowrap disabled:opacity-60 disabled:cursor-wait ${
-                                                isDesignConversion
-                                                    ? 'text-violet-700 hover:bg-violet-50 border-violet-200'
-                                                    : 'text-blue-600 hover:bg-blue-50 border-blue-200'
-                                            }`}
+                                            title={openingPageId === page.id ? 'Opening page...' : `Open ${page.name} in Builder`}
+                                            aria-label={`Open ${page.name} in Builder`}
+                                            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-blue-600 hover:bg-blue-50 border border-blue-200 transition-colors whitespace-nowrap disabled:opacity-60 disabled:cursor-wait"
                                         >
-                                            {isDesignConversion ? <Eye size={13} /> : <Edit3 size={13} />}
-                                            <span>
-                                                {openingPageId === page.id
-                                                    ? 'Opening...'
-                                                    : isDesignConversion
-                                                        ? 'Preview'
-                                                        : 'Edit in Builder'}
-                                            </span>
+                                            <Edit3 size={13} />
+                                            <span>{openingPageId === page.id ? 'Opening...' : 'Open in Builder'}</span>
                                         </button>
 
                                         <button
@@ -1339,6 +1355,15 @@ export default function Dashboard({ initialTab = 'dashboard' }) {
                                                     >
                                                         <Edit3 size={13} />
                                                         <span>{openingComponentId === component.id ? 'Opening...' : 'Open in Builder'}</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPreviewComponentId(component.id)}
+                                                        title={`Preview component ${component.name}`}
+                                                        aria-label={`Preview component ${component.name}`}
+                                                        className="p-2 rounded-lg text-slate-400 hover:text-violet-600 hover:bg-violet-50 border border-slate-200 transition-colors"
+                                                    >
+                                                        <Eye size={14} />
                                                     </button>
                                                     <button
                                                         type="button"
@@ -2203,6 +2228,18 @@ export default function Dashboard({ initialTab = 'dashboard' }) {
                         </form>
                     </div>
                 </div>
+            )}
+            {previewComponentId && (
+                <SavedComponentPreviewModal
+                    componentId={previewComponentId}
+                    onClose={() => setPreviewComponentId(null)}
+                />
+            )}
+            {previewPage && (
+                <SavedPagePreviewModal
+                    page={previewPage}
+                    onClose={() => setPreviewPage(null)}
+                />
             )}
         </div>
     );
