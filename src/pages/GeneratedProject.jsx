@@ -4,6 +4,8 @@ import { authenticatedFetch } from "../utils/api";
 import { ensureUserTheme } from "../utils/ensureUserTheme";
 import BrandLogo from "../components/BrandLogo";
 import { generateBuilderFromDesign } from "../utils/aiService";
+import { makeElement, makeRow } from "../store/builderStore";
+import { createGeneratedJsxPreviewDocument } from "../utils/generatedJsxPreview";
 
 function GeneratedProject() {
     const navigate = useNavigate();
@@ -27,6 +29,10 @@ function GeneratedProject() {
     );
     const [copied, setCopied] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
+    const [isSavingComponent, setIsSavingComponent] = useState(false);
+    const [savedComponentId, setSavedComponentId] = useState(null);
+    const [componentSaveMessage, setComponentSaveMessage] = useState("");
+    const [componentSaveError, setComponentSaveError] = useState("");
     const [loadedPageId, setLoadedPageId] = useState(null);
     const [failedPageId, setFailedPageId] = useState(null);
     const [savedPageId, setSavedPageId] = useState(pageIdFromUrl);
@@ -161,6 +167,56 @@ function GeneratedProject() {
             setSaveError(error.message || "Failed to save page.");
         } finally {
             setIsSaving(false);
+        }
+    };
+
+    const handleSaveComponent = async () => {
+        if (isSavingComponent || !jsxContent.trim()) return;
+
+        setIsSavingComponent(true);
+        setComponentSaveMessage("");
+        setComponentSaveError("");
+
+        try {
+            createGeneratedJsxPreviewDocument(pageName, jsxContent);
+
+            const row = makeRow(1);
+            const generatedElement = makeElement("generated-jsx");
+            generatedElement.componentName = pageName;
+            generatedElement.jsx = jsxContent;
+            row.cols[0].elements.push(generatedElement);
+
+            const contentJson = {
+                rows: [row],
+                globalFont: "'Inter', sans-serif",
+                customFonts: [],
+                device: "desktop",
+            };
+            const response = await authenticatedFetch(
+                savedComponentId ? `/api/components/${savedComponentId}` : "/api/components",
+                {
+                    method: savedComponentId ? "PATCH" : "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ name: pageName.trim(), contentJson }),
+                },
+            );
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(result.error?.message || "Failed to save component.");
+            }
+            if (!result.data?.id) {
+                throw new Error("The API saved the component but did not return its ID.");
+            }
+
+            setSavedComponentId(result.data.id);
+            setComponentSaveMessage("Design component saved to the component library.");
+            window.dispatchEvent(new Event("components:saved"));
+        } catch (error) {
+            console.error("Save design component error:", error);
+            setComponentSaveError(error.message || "Failed to save component.");
+        } finally {
+            setIsSavingComponent(false);
         }
     };
 
@@ -344,6 +400,42 @@ function GeneratedProject() {
                                         ? "Update"
                                         : "Save"}
                             </button>
+                            <button
+                                onClick={handleSaveComponent}
+                                disabled={isSavingComponent || !jsxContent.trim() || pageLoadFailed || (Boolean(pageIdFromUrl) && isLoadingPage)}
+                                style={{
+                                    ...buttonStyle,
+                                    backgroundColor: "#0f766e",
+                                    color: "#fff",
+                                    fontSize: "16px",
+                                    height: "38px",
+                                    maxWidth: "230px",
+                                    opacity: isSavingComponent || !jsxContent.trim() || pageLoadFailed || (Boolean(pageIdFromUrl) && isLoadingPage) ? 0.7 : 1,
+                                    cursor: isSavingComponent || !jsxContent.trim() || pageLoadFailed || (Boolean(pageIdFromUrl) && isLoadingPage) ? "wait" : "pointer",
+                                }}
+                            >
+                                {isSavingComponent
+                                    ? "Saving Component..."
+                                    : savedComponentId
+                                      ? "Update Component"
+                                      : "Save as Component"}
+                            </button>
+                            {savedComponentId && (
+                                <button
+                                    type="button"
+                                    onClick={() => navigate("/custom-builder")}
+                                    style={{
+                                        ...buttonStyle,
+                                        backgroundColor: "#334155",
+                                        color: "#fff",
+                                        fontSize: "16px",
+                                        height: "38px",
+                                        maxWidth: "180px",
+                                    }}
+                                >
+                                    Open Builder
+                                </button>
+                            )}
                         </div>
                         {builderGenerationError && (
                             <p role="alert" style={{ color: "#dc2626", margin: "12px 0 0 2px" }}>
@@ -351,6 +443,17 @@ function GeneratedProject() {
                             </p>
                         )}
                     </div>
+                    {(componentSaveMessage || componentSaveError) && (
+                        <p
+                            role={componentSaveError ? "alert" : "status"}
+                            style={{
+                                color: componentSaveError ? "#dc2626" : "#0f766e",
+                                margin: "0 0 12px 2px",
+                            }}
+                        >
+                            {componentSaveError || componentSaveMessage}
+                        </p>
+                    )}
                     {(saveMessage || saveError) && (
                         <p
                             role={saveError ? "alert" : "status"}
