@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import {
   DndContext,
@@ -34,6 +34,7 @@ import { authenticatedFetch } from '../utils/api';
 import { ensureUserTheme } from '../utils/ensureUserTheme';
 import { generateJSX } from '../utils/codeGen';
 import { deployProjectToVercel } from '../utils/projectDeployment';
+import { hasUnexpiredAuthToken } from '../utils/auth';
 
 function isHttpsUrl(value) {
   if (typeof value !== 'string') return false;
@@ -76,7 +77,9 @@ async function savePublishingResult(documentId, publishingResult) {
   return result.data;
 }
 
-export default function CustomBuilder() {
+export default function CustomBuilder({ aiBuilderMode = false }) {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const pageIdFromUrl = searchParams.get('pageId');
   const [exportOpen, setExportOpen] = useState(false);
@@ -95,6 +98,7 @@ export default function CustomBuilder() {
   const [integrationConnections, setIntegrationConnections] = useState({ vercel: null });
   const [isDeploying, setIsDeploying] = useState(false);
   const loadedPublishingResultsRef = useRef(new Set());
+  const aiBuilderInitializedRef = useRef(false);
   const showToast = useCallback((message, type = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3500);
@@ -131,6 +135,7 @@ export default function CustomBuilder() {
     setActiveDbPageId,
     loadPageFromDb,
     initNewDbPage,
+    openAiBuilderDocument,
     markComponentSaved,
     fetchThemes,
     activeTheme,
@@ -139,7 +144,8 @@ export default function CustomBuilder() {
     isThemeModalOpen,
     closeThemeModal,
   } = useBuilderStore();
-  const isComponentMode = !pageIdFromUrl && builderMode === 'component';
+  const isGuestMode = aiBuilderMode || !hasUnexpiredAuthToken();
+  const isComponentMode = !pageIdFromUrl && (aiBuilderMode || builderMode === 'component');
   const loadedPageIdRef = useRef(null);
   const activeDocument = documents.find((document) => document.id === activeDocId);
   const savedPublishingResults = publishingResults?.[activeDocId];
@@ -151,7 +157,29 @@ export default function CustomBuilder() {
     : null;
 
   useEffect(() => {
-    if (isComponentMode) return undefined;
+    if (!aiBuilderMode || aiBuilderInitializedRef.current) return;
+
+    aiBuilderInitializedRef.current = true;
+    const generatedDocument = location.state?.generatedBuilderDocument;
+    try {
+      openAiBuilderDocument(generatedDocument || null);
+      if (generatedDocument) {
+        navigate(`${location.pathname}${location.search}${location.hash}`, {
+          replace: true,
+          state: null,
+        });
+      }
+    } catch (error) {
+      console.error('Could not open the generated page in the builder:', error);
+      navigate('/generate-ai', {
+        replace: true,
+        state: { builderImportError: error.message || 'Could not open the generated page in the builder.' },
+      });
+    }
+  }, [aiBuilderMode, location, navigate, openAiBuilderDocument]);
+
+  useEffect(() => {
+    if (aiBuilderMode || isGuestMode || isComponentMode) return undefined;
     let cancelled = false;
     authenticatedFetch('/api/integrations/connections')
       .then(async (response) => {
@@ -165,10 +193,10 @@ export default function CustomBuilder() {
     return () => {
       cancelled = true;
     };
-  }, [isComponentMode, showToast]);
+  }, [aiBuilderMode, isComponentMode, isGuestMode, showToast]);
 
   useEffect(() => {
-    if (!activeDocId || loadedPublishingResultsRef.current.has(activeDocId)) return undefined;
+    if (aiBuilderMode || isGuestMode || !activeDocId || loadedPublishingResultsRef.current.has(activeDocId)) return undefined;
     loadedPublishingResultsRef.current.add(activeDocId);
     let cancelled = false;
     authenticatedFetch(`/api/integrations/publishing-results/${encodeURIComponent(activeDocId)}`)
@@ -203,7 +231,7 @@ export default function CustomBuilder() {
     return () => {
       cancelled = true;
     };
-  }, [activeDocId, savedPublishingResults, setPublishingResults, showToast]);
+  }, [activeDocId, aiBuilderMode, isGuestMode, savedPublishingResults, setPublishingResults, showToast]);
 
   const handleDeployToVercel = async () => {
     if (!integrationConnections.vercel) {
@@ -630,8 +658,8 @@ export default function CustomBuilder() {
   };
 
   useEffect(() => {
-    fetchThemes();
-  }, [fetchThemes]);
+    if (!aiBuilderMode && !isGuestMode) fetchThemes();
+  }, [aiBuilderMode, fetchThemes, isGuestMode]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
@@ -894,6 +922,14 @@ export default function CustomBuilder() {
     return null;
   };
 
+  if (aiBuilderMode && activeDocument?.source !== 'ai') {
+    return (
+      <div className="flex h-screen items-center justify-center bg-gray-50 text-sm text-gray-500">
+        Preparing your AI-generated canvas…
+      </div>
+    );
+  }
+
   return (
     <DndContext
       sensors={sensors}
@@ -903,6 +939,8 @@ export default function CustomBuilder() {
     >
       <div className="flex flex-col h-screen overflow-hidden bg-gray-50" style={{ fontFamily: globalFont, }}>
         <Toolbar
+          guestMode={aiBuilderMode}
+          aiBuilderMode={aiBuilderMode}
           onExport={() => setExportOpen(true)}
           onExportJson={() => setExportJsonOpen(true)}
           onImportJson={() => setImportJsonOpen(true)}
@@ -931,6 +969,7 @@ export default function CustomBuilder() {
         )}
         <div className="flex flex-1 min-h-0">
           <Sidebar
+            guestMode={isGuestMode}
             onSaveComponent={isComponentMode ? () => {
               const activeDocument = documents.find((document) => document.id === activeDocId);
               setComponentName(activeDocument?.name || 'My Component');
@@ -939,7 +978,7 @@ export default function CustomBuilder() {
             isSavingComponent={isComponentMode && isSavingComponent}
           />
           <Canvas />
-          <PropsPanel />
+          <PropsPanel guestMode={isGuestMode} />
         </div>
       </div>
 

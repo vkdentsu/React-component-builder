@@ -29,10 +29,13 @@ export default function Toolbar({
   isPublishingPage,
   showExportJsx = false,
   showDeviceSwitcher = false,
+  guestMode = false,
+  aiBuilderMode = false,
 }) {
   const navigate = useNavigate();
-  const { device, setDevice, clearAll, undo, redo } = useBuilderStore();
+  const { device, setDevice, clearAll, undo, redo, documents, activeDocId } = useBuilderStore();
   const isPublished = pageMeta?.status === 'PUBLISHED';
+  const activeDocument = documents.find((document) => document.id === activeDocId);
   const [jsonMenuOpen, setJsonMenuOpen] = useState(false);
   const jsonMenuRef = useRef(null);
 
@@ -58,19 +61,25 @@ export default function Toolbar({
       {/* Brand + document switcher */}
       <div className="flex items-center gap-1.5 min-w-0 shrink">
         <button
-          onClick={() => navigate('/dashboard')}
+          onClick={() => navigate(guestMode ? '/generate-ai' : '/dashboard')}
           className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg border border-slate-200 transition-colors shrink-0"
-          title="Return to Dashboard"
+          title={guestMode ? 'Return to AI generation' : 'Return to Dashboard'}
         >
           <ArrowLeft size={13} />
-          <span className="hidden sm:inline">Dashboard</span>
+          <span className="hidden sm:inline">{guestMode ? 'AI Generator' : 'Dashboard'}</span>
         </button>
         <div className="w-6 h-6 rounded-md bg-gradient-to-br from-blue-500 to-violet-600 hidden sm:flex items-center justify-center shrink-0">
           <Code2 size={13} className="text-white" />
         </div>
         <span className="font-semibold text-sm text-gray-800 hidden xl:inline shrink-0">Compify</span>
         <div className="ml-0.5 flex items-center min-w-0">
-          <DocumentSwitcher />
+          {aiBuilderMode ? (
+            <span className="max-w-[160px] truncate px-2.5 py-1.5 text-xs font-medium text-gray-700">
+              {activeDocument?.name || 'AI Generated Page'}
+            </span>
+          ) : (
+            <DocumentSwitcher />
+          )}
         </div>
       </div>
 

@@ -10,6 +10,7 @@ import {
 
 import Home from "./pages/Home";
 import UploadDesign from "./pages/UploadDesign";
+import GenerateWithAI from "./pages/GenerateWithAI";
 import Processing from "./pages/Processing";
 import GeneratedProject from "./pages/GeneratedProject";
 import CustomBuilder from "./pages/CustomBuilder";
@@ -57,6 +58,7 @@ function App() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/upload" element={<UploadDesign />} />
+        <Route path="/generate-ai" element={<GenerateWithAI />} />
         <Route path="/processing" element={<Processing />} />
         <Route path="/generated" element={<GeneratedProject />} />
         <Route
@@ -67,6 +69,7 @@ function App() {
             </RequireAuth>
           }
         />
+        <Route path="/ai-builder" element={<CustomBuilder aiBuilderMode />} />
         <Route path="/preview" element={<Preview />} />
         <Route
           path="/themes"

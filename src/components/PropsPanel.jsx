@@ -475,10 +475,12 @@ const toDefaultSlugUrl = (label) => {
   return slug ? `/${slug}` : '/';
 };
 
-function NavbarProps({ el, update }) {
+function NavbarProps({ el, update, guestMode = false }) {
   const [publishedPages, setPublishedPages] = useState([]);
 
   useEffect(() => {
+    if (guestMode) return undefined;
+
     let active = true;
     authenticatedFetch('/api/pages?status=PUBLISHED')
       .then((res) => (res.ok ? res.json() : { data: [] }))
@@ -491,7 +493,7 @@ function NavbarProps({ el, update }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [guestMode]);
 
   const menuLabels = (el.links || '')
     .split(',')
@@ -1601,7 +1603,7 @@ const PANELS = {
 };
 
 /* ── Main export */
-export default function PropsPanel() {
+export default function PropsPanel({ guestMode = false }) {
   const { selectedId, getSelectedRow, getSelectedElement, updateElement, globalFont, setGlobalFont } = useBuilderStore();
   const selectedRow = getSelectedRow();
   const selectedEl  = getSelectedElement();
@@ -1666,7 +1668,11 @@ export default function PropsPanel() {
 
         {selectedEl && ElPanel && (
           <>
-            <ElPanel el={selectedEl} update={(patch) => updateElement(selectedEl.id, patch)} />
+            <ElPanel
+              el={selectedEl}
+              update={(patch) => updateElement(selectedEl.id, patch)}
+              guestMode={guestMode}
+            />
             <ResponsiveSection el={selectedEl} update={(patch) => updateElement(selectedEl.id, patch)} />
           </>
         )}

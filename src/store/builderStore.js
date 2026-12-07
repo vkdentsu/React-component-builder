@@ -561,8 +561,34 @@ const responsiveTypographyFields = {
 
 const migrateResponsiveTypography = (element) => {
   const fields = responsiveTypographyFields[element.type];
-  if (!fields) return element;
-  const next = { ...element };
+  let next = element;
+  if (
+    (element.type === 'navbar' || element.type === 'footer')
+    && Array.isArray(next.links)
+  ) {
+    next = { ...element };
+    const links = next.links
+      .map((link) => typeof link === 'string'
+        ? { label: link }
+        : link && typeof link === 'object'
+          ? link
+          : null)
+      .filter((link) => typeof (link?.label || link?.name || link?.title) === 'string');
+    const linkUrls = {
+      ...(next.linkUrls && typeof next.linkUrls === 'object' ? next.linkUrls : {}),
+    };
+
+    links.forEach((link) => {
+      const label = link.label || link.name || link.title;
+      const href = link.url || link.href;
+      if (typeof href === 'string') linkUrls[label] = href;
+    });
+
+    next.links = links.map((link) => link.label || link.name || link.title).join(', ');
+    next.linkUrls = linkUrls;
+  }
+  if (!fields) return next;
+  next = { ...next };
   if (element.type === 'alert' && next.fontSize && !next.titleFontSize) {
     next.titleFontSize = next.fontSize;
     next.titleFontWeight = next.fontWeight;
@@ -1559,6 +1585,66 @@ const useBuilderStore = create(
           selectedType: null,
           _history: { past: [], future: [] },
         });
+      },
+
+      openAiBuilderDocument: (input) => {
+        const { documents, rows, activeDocId } = get();
+        const syncedDocs = documents.map((document) =>
+          document.id === activeDocId ? { ...document, rows } : document
+        );
+
+        if (!input) {
+          const previousAiDocument = [...syncedDocs].reverse().find((document) => document.source === 'ai');
+          if (previousAiDocument) {
+            set({
+              builderMode: 'component',
+              activeDbPageId: null,
+              activeDocId: previousAiDocument.id,
+              rows: previousAiDocument.rows,
+              selectedId: null,
+              selectedType: null,
+              _history: { past: [], future: [] },
+            });
+            return previousAiDocument;
+          }
+        }
+
+        let name = 'AI Generated Page';
+        let aiRows = [];
+        if (input) {
+          const validation = validateImportJson(input);
+          if (!validation.isValid) {
+            throw new Error(validation.error || 'Invalid AI-generated page layout.');
+          }
+
+          const data = validation.data;
+          const rawRows = Array.isArray(data.rows) ? data.rows : Array.isArray(data) ? data : [];
+          if (!rawRows.length) {
+            throw new Error('The AI-generated page does not contain any rows.');
+          }
+          name = typeof data.name === 'string' && data.name.trim()
+            ? data.name.trim()
+            : name;
+          aiRows = migrateRows(sanitizeRows(rawRows));
+        }
+
+        const aiDocument = {
+          id: nanoid(),
+          name,
+          rows: aiRows,
+          source: 'ai',
+        };
+        set({
+          builderMode: 'component',
+          activeDbPageId: null,
+          documents: [...syncedDocs, aiDocument],
+          activeDocId: aiDocument.id,
+          rows: aiDocument.rows,
+          selectedId: null,
+          selectedType: null,
+          _history: { past: [], future: [] },
+        });
+        return aiDocument;
       },
 
       switchDocument: (docId) => {
