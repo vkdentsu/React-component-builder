@@ -6,6 +6,8 @@ import { FONT_OPTIONS } from "../utils/fonts";
 import FontUpload from "./FontUpload";
 import { createFontData, loadCustomFont } from "../utils/fontManager";
 import { registerFont } from "../utils/fontLoader";
+import AdvancedStylePanel from './AdvancedStylePanel';
+import { hasAdvancedStyle } from '../utils/advancedStyle';
 import {
   ResponsiveFontSizeControl,
   ResponsiveFontWeightControl,
@@ -1579,6 +1581,25 @@ function FooterProps({ el, update }) {
   );
 }
 
+function GeneratedJsxProps({ el, update }) {
+  return (
+    <Section title="Editable JSX">
+      <Field label={`${el.componentName || 'Generated component'} source`}>
+        <textarea
+          value={el.jsx || ''}
+          onChange={(event) => update({ jsx: event.target.value })}
+          rows={18}
+          spellCheck={false}
+          className="w-full resize-y rounded-md border border-gray-200 bg-white px-2.5 py-2 font-mono text-[11px] leading-5 focus:outline-none focus:ring-2 focus:ring-blue-300"
+        />
+      </Field>
+      <p className="text-[10px] leading-relaxed text-gray-400">
+        Edit the component JSX here. The canvas preview updates as you type; syntax errors appear in the preview.
+      </p>
+    </Section>
+  );
+}
+
 /* Panel registry */
 const PANELS = {
   button:    ButtonProps,
@@ -1600,17 +1621,21 @@ const PANELS = {
   hero:      HeroProps,
   formgroup: FormGroupProps,
   footer:    FooterProps,
+  'generated-jsx': GeneratedJsxProps,
 };
 
 /* ── Main export */
-export default function PropsPanel({ guestMode = false }) {
-  const { selectedId, getSelectedRow, getSelectedElement, updateElement, globalFont, setGlobalFont } = useBuilderStore();
+export default function PropsPanel() {
+  const { selectedId, getSelectedRow, getSelectedElement, updateElement, updateRow, globalFont, setGlobalFont } = useBuilderStore();
+  const [activeInspectorTab, setActiveInspectorTab] = useState('content');
   const selectedRow = getSelectedRow();
   const selectedEl  = getSelectedElement();
   const ElPanel = selectedEl ? PANELS[selectedEl.type] : null;
   const typeName = selectedEl
     ? selectedEl.type.charAt(0).toUpperCase() + selectedEl.type.slice(1)
     : selectedRow ? 'Row' : '';
+  const activeTarget = selectedEl || selectedRow;
+  const targetHasAdv = hasAdvancedStyle(activeTarget?.advancedStyle);
 
   const addCustomFont =useBuilderStore( state=>state.addCustomFont );
   const customFonts = useBuilderStore( state=>state.customFonts );
@@ -1632,41 +1657,85 @@ export default function PropsPanel({ guestMode = false }) {
   }, [customFonts]);
   
   return (
-    <aside className="w-60 shrink-0 bg-white border-l border-gray-200 flex flex-col overflow-hidden min-h-0">
+    <aside className="w-64 shrink-0 bg-white border-l border-gray-200 flex flex-col overflow-hidden min-h-0">
       <div className="px-4 py-3 border-b border-gray-100 shrink-0">
         <p className="text-xs font-semibold text-gray-700">
           {typeName ? `${typeName} Properties` : 'Properties'}
         </p>
       </div>
 
+      {activeTarget && (
+        <div className="grid grid-cols-2 border-b border-gray-200 bg-gray-50 shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveInspectorTab('content')}
+            className={`py-2 text-[11px] font-semibold border-b-2 transition-colors ${
+              activeInspectorTab === 'content'
+                ? 'border-blue-600 text-blue-600 bg-white'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            Content
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveInspectorTab('advanced')}
+            className={`py-2 text-[11px] font-semibold border-b-2 transition-colors flex items-center justify-center gap-1.5 ${
+              activeInspectorTab === 'advanced'
+                ? 'border-blue-600 text-blue-600 bg-white'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <span>Advanced</span>
+            {targetHasAdv && <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />}
+          </button>
+        </div>
+      )}
+
       <div className="flex-1 overflow-y-auto px-4 py-4">
-        <Section title="Global Settings">
-          <Field label="Global Font">
-            <Sel
-              value={globalFont || ''}
-              onChange={setGlobalFont}
-              options={availableFonts}
+        {(!activeTarget || activeInspectorTab === 'content') && (
+          <Section title="Global Settings">
+            <Field label="Global Font">
+              <Sel
+                value={globalFont || ''}
+                onChange={setGlobalFont}
+                options={availableFonts}
+              />
+            </Field>
+            <FontUpload
+              variant="simple"
+              onFontUpload={async (file) => {
+                const fontData = await createFontData(file);
+                addCustomFont(fontData);
+                loadCustomFont(fontData);
+                setGlobalFont(`'${fontData.name}'`);
+              }}
             />
-          </Field>
-          <FontUpload
-            variant="simple"
-            onFontUpload={async (file) => {
-              const fontData = await createFontData(file);
-              addCustomFont(fontData);
-              loadCustomFont(fontData);
-              setGlobalFont(`'${fontData.name}'`);
-            }}
-          />
-        </Section>
+          </Section>
+        )}
         {!selectedId && (
           <p className="text-xs text-gray-400 text-center mt-8 leading-relaxed">
             Select an element or row<br />to edit its properties
           </p>
         )}
 
-        {selectedRow && <RowProps row={selectedRow} />}
+        {activeInspectorTab === 'advanced' && selectedRow && (
+          <AdvancedStylePanel
+            advancedStyle={selectedRow.advancedStyle}
+            onChange={(advancedStyle) => updateRow(selectedRow.id, { advancedStyle })}
+          />
+        )}
 
-        {selectedEl && ElPanel && (
+        {activeInspectorTab === 'advanced' && selectedEl && (
+          <AdvancedStylePanel
+            advancedStyle={selectedEl.advancedStyle}
+            onChange={(advancedStyle) => updateElement(selectedEl.id, { advancedStyle })}
+          />
+        )}
+
+        {activeInspectorTab === 'content' && selectedRow && <RowProps row={selectedRow} />}
+
+        {activeInspectorTab === 'content' && selectedEl && ElPanel && (
           <>
             <ElPanel
               el={selectedEl}

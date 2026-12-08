@@ -274,10 +274,144 @@ function ConfigStylesEditor({ tokens, onChange }) {
   </div>;
 }
 
+function LayoutAndEffectsEditor({ tokens, onChange }) {
+  const shadows = tokens.shadows || {};
+  const layout = tokens.layout || {};
+  const components = tokens.components || {};
+  const shadowKeys = ['none', 'sm', 'md', 'lg', 'xl'];
+
+  const updateShadow = (key, value) => onChange({ ...tokens, shadows: { ...shadows, [key]: value } });
+  const updateLayout = (key, value) => onChange({ ...tokens, layout: { ...layout, [key]: value } });
+  const updateComp = (comp, key, value) => onChange({
+    ...tokens,
+    components: {
+      ...components,
+      [comp]: { ...(components[comp] || {}), [key]: value },
+    },
+  });
+
+  return (
+    <div className="space-y-5">
+      <header>
+        <h3 className="text-sm font-semibold text-slate-900">Layout, Shadows & Global Components</h3>
+        <p className="text-xs text-slate-500">Configure container widths, elevation shadows, and site-wide defaults for buttons, cards, and inputs.</p>
+      </header>
+
+      <details open className="rounded-xl border border-slate-200">
+        <summary className="cursor-pointer px-4 py-3 text-xs font-semibold text-slate-800">Page & Section Layout</summary>
+        <div className="grid gap-3 border-t border-slate-100 p-4 sm:grid-cols-2">
+          <DimensionInput label="Content Max Width" value={layout.contentWidth || '1140px'} units={['px', 'rem', '%']} onChange={(v) => updateLayout('contentWidth', v)} />
+          <DimensionInput label="Element Gap" value={layout.elementGap || '16px'} units={['px', 'rem']} slider onChange={(v) => updateLayout('elementGap', v)} />
+          <DimensionInput label="Section Vertical Padding" value={layout.sectionPaddingY || '48px'} units={['px', 'rem']} slider onChange={(v) => updateLayout('sectionPaddingY', v)} />
+          <DimensionInput label="Section Horizontal Padding" value={layout.sectionPaddingX || '24px'} units={['px', 'rem']} slider onChange={(v) => updateLayout('sectionPaddingX', v)} />
+        </div>
+      </details>
+
+      <details open className="rounded-xl border border-slate-200">
+        <summary className="cursor-pointer px-4 py-3 text-xs font-semibold text-slate-800">Elevation & Box Shadows</summary>
+        <div className="space-y-3 border-t border-slate-100 p-4">
+          {shadowKeys.map((key) => (
+            <div key={key} className="flex items-center gap-3 rounded-xl border border-slate-200 p-3">
+              <div
+                className="h-10 w-10 shrink-0 rounded-lg border border-slate-200 bg-white"
+                style={{ boxShadow: shadows[key] || 'none' }}
+              />
+              <label className={`${labelClass} min-w-0 flex-1`}>
+                <span className="uppercase">{key} Shadow</span>
+                <input
+                  value={shadows[key] || ''}
+                  onChange={(e) => updateShadow(key, e.target.value)}
+                  className={`${fieldClass} font-mono`}
+                />
+              </label>
+            </div>
+          ))}
+        </div>
+      </details>
+
+      <details open className="rounded-xl border border-slate-200">
+        <summary className="cursor-pointer px-4 py-3 text-xs font-semibold text-slate-800">Global Component Defaults</summary>
+        <div className="space-y-4 border-t border-slate-100 p-4">
+          <div className="rounded-lg border border-slate-200 bg-slate-50/50 p-3 space-y-3">
+            <h4 className="text-xs font-semibold text-slate-800">Buttons</h4>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <DimensionInput label="Border Radius" value={components.button?.borderRadius || '8px'} units={['px', 'rem', '%']} onChange={(v) => updateComp('button', 'borderRadius', v)} />
+              <DimensionInput label="Border Width" value={components.button?.borderWidth || '0px'} units={['px']} onChange={(v) => updateComp('button', 'borderWidth', v)} />
+              <DimensionInput label="Padding X" value={components.button?.paddingX || '16px'} units={['px', 'rem']} onChange={(v) => updateComp('button', 'paddingX', v)} />
+              <DimensionInput label="Padding Y" value={components.button?.paddingY || '10px'} units={['px', 'rem']} onChange={(v) => updateComp('button', 'paddingY', v)} />
+              <label className={labelClass}>
+                <span>Shadow</span>
+                <select value={components.button?.shadow || 'none'} onChange={(e) => updateComp('button', 'shadow', e.target.value)} className={fieldClass}>
+                  {shadowKeys.map((k) => <option key={k} value={k}>{k}</option>)}
+                </select>
+              </label>
+              <label className={labelClass}>
+                <span>Hover Scale</span>
+                <input type="number" step="0.01" min="0.9" max="1.2" value={components.button?.hoverScale ?? '1.02'} onChange={(e) => updateComp('button', 'hoverScale', e.target.value)} className={fieldClass} />
+              </label>
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-slate-200 bg-slate-50/50 p-3 space-y-3">
+            <h4 className="text-xs font-semibold text-slate-800">Cards & Surfaces</h4>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <DimensionInput label="Border Radius" value={components.card?.borderRadius || '12px'} units={['px', 'rem']} onChange={(v) => updateComp('card', 'borderRadius', v)} />
+              <DimensionInput label="Padding" value={components.card?.padding || '20px'} units={['px', 'rem']} onChange={(v) => updateComp('card', 'padding', v)} />
+              <DimensionInput label="Border Width" value={components.card?.borderWidth || '1px'} units={['px']} onChange={(v) => updateComp('card', 'borderWidth', v)} />
+              <label className={labelClass}>
+                <span>Shadow</span>
+                <select value={components.card?.shadow || 'sm'} onChange={(e) => updateComp('card', 'shadow', e.target.value)} className={fieldClass}>
+                  {shadowKeys.map((k) => <option key={k} value={k}>{k}</option>)}
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-slate-200 bg-slate-50/50 p-3 space-y-3">
+            <h4 className="text-xs font-semibold text-slate-800">Form Inputs</h4>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <DimensionInput label="Border Radius" value={components.input?.borderRadius || '6px'} units={['px', 'rem']} onChange={(v) => updateComp('input', 'borderRadius', v)} />
+              <DimensionInput label="Border Width" value={components.input?.borderWidth || '1px'} units={['px']} onChange={(v) => updateComp('input', 'borderWidth', v)} />
+              <DimensionInput label="Padding X" value={components.input?.paddingX || '12px'} units={['px', 'rem']} onChange={(v) => updateComp('input', 'paddingX', v)} />
+              <DimensionInput label="Padding Y" value={components.input?.paddingY || '8px'} units={['px', 'rem']} onChange={(v) => updateComp('input', 'paddingY', v)} />
+            </div>
+          </div>
+        </div>
+      </details>
+    </div>
+  );
+}
+
+function CustomCssEditor({ tokens, onChange }) {
+  return (
+    <div className="space-y-4">
+      <header>
+        <h3 className="text-sm font-semibold text-slate-900">Global Custom CSS</h3>
+        <p className="text-xs text-slate-500">Add global CSS rules, utility classes, or overrides that apply across your entire theme and exported project.</p>
+      </header>
+      <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-[11px] text-slate-600 space-y-1">
+        <p className="font-semibold text-slate-700">Available Theme CSS Variables:</p>
+        <p className="font-mono text-[10px] text-slate-500 break-all">
+          --theme-primary, --theme-secondary, --theme-bg, --theme-surface, --theme-text, --theme-border, --theme-shadow-sm, --theme-shadow-md, --theme-shadow-lg, --theme-radius-md, --theme-btn-border-radius
+        </p>
+      </div>
+      <textarea
+        rows={14}
+        value={tokens.customCss || ''}
+        onChange={(e) => onChange({ ...tokens, customCss: e.target.value })}
+        placeholder={`.hero-glow {\n  box-shadow: var(--theme-shadow-lg);\n  transition: transform 0.2s ease;\n}\n.hero-glow:hover {\n  transform: translateY(-2px);\n}`}
+        className="w-full rounded-xl border border-slate-200 bg-slate-950 p-3 font-mono text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
+      />
+    </div>
+  );
+}
+
 export default function ThemeEditorFields({ activeTab, tokens, onChange, customFonts, onFontUpload }) {
   if (activeTab === 'palette') return <ColorPalette tokens={tokens} onChange={onChange} />;
   if (activeTab === 'typography') return <TypographyEditor tokens={tokens} onChange={onChange} customFonts={customFonts} onFontUpload={onFontUpload} />;
   if (activeTab === 'spacing') return <SpacingEditor tokens={tokens} onChange={onChange} />;
+  if (activeTab === 'effects') return <LayoutAndEffectsEditor tokens={tokens} onChange={onChange} />;
   if (activeTab === 'config') return <ConfigGroupsEditor tokens={tokens} onChange={onChange} />;
+  if (activeTab === 'customCss') return <CustomCssEditor tokens={tokens} onChange={onChange} />;
   return <ConfigStylesEditor tokens={tokens} onChange={onChange} />;
 }

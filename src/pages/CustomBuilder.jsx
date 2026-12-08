@@ -35,6 +35,7 @@ import { ensureUserTheme } from '../utils/ensureUserTheme';
 import { generateJSX } from '../utils/codeGen';
 import { deployProjectToVercel } from '../utils/projectDeployment';
 import { hasUnexpiredAuthToken } from '../utils/auth';
+import { tokensToCssRules, tokensToCssString } from '../utils/themeDefaults';
 
 function isHttpsUrl(value) {
   if (typeof value !== 'string') return false;
@@ -253,10 +254,14 @@ export default function CustomBuilder() {
         if (!projectResponse.ok) {
           throw new Error(projectResult.error?.message || 'Could not load the project pages.');
         }
+        const activeTheme = useBuilderStore.getState().activeTheme;
+        const customRules = tokensToCssRules(activeTheme?.configJson);
+        const themeCss = `:root {\n${tokensToCssString(activeTheme?.configJson)}\n}${customRules ? `\n\n${customRules}` : ''}`;
         const result = await deployProjectToVercel(
           pageMeta.projectId,
           projectResult.data.pages || [],
           { id: savedPage.id, rows, globalFont },
+          themeCss,
         );
         setPublishingResults(activeDocId, { deployment: result });
         showToast(result.deploymentUrl
@@ -450,6 +455,23 @@ export default function CustomBuilder() {
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleSaveAsPage = () => {
+    const name = activeDocument?.name?.trim() || 'Component page';
+    const slug = name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'component-page';
+
+    initNewDbPage({
+      name,
+      slug,
+      themeId: activeTheme?.id || '',
+      rows,
+    });
+    setPageSettingsOpen(true);
+    setPreviewOpen(false);
   };
 
   // Publish or Preview as Published Handler in Page Builder
@@ -983,7 +1005,11 @@ export default function CustomBuilder() {
       />
       <ExportJsonModal open={exportJsonOpen} onClose={() => setExportJsonOpen(false)} />
       <ImportJsonModal open={importJsonOpen} onClose={() => setImportJsonOpen(false)} />
-      <PreviewModal open={previewOpen} onClose={() => setPreviewOpen(false)} />
+      <PreviewModal
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        onSaveAsPage={isComponentMode ? handleSaveAsPage : undefined}
+      />
 
       {/* Floating Toast Notification */}
       {toast && (

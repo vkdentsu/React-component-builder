@@ -88,6 +88,42 @@ export const DEFAULT_THEME_TOKENS = {
     xl: '24px',
     full: '9999px',
   },
+  shadows: {
+    none: 'none',
+    sm: '0 1px 2px 0 rgba(15, 23, 42, 0.05)',
+    md: '0 4px 6px -1px rgba(15, 23, 42, 0.1), 0 2px 4px -2px rgba(15, 23, 42, 0.06)',
+    lg: '0 10px 15px -3px rgba(15, 23, 42, 0.1), 0 4px 6px -4px rgba(15, 23, 42, 0.05)',
+    xl: '0 20px 25px -5px rgba(15, 23, 42, 0.12), 0 8px 10px -6px rgba(15, 23, 42, 0.05)',
+  },
+  layout: {
+    contentWidth: '1140px',
+    sectionPaddingY: '48px',
+    sectionPaddingX: '24px',
+    elementGap: '16px',
+  },
+  components: {
+    button: {
+      borderRadius: '8px',
+      paddingX: '16px',
+      paddingY: '10px',
+      borderWidth: '0px',
+      shadow: 'none',
+      hoverScale: '1.02',
+    },
+    card: {
+      borderRadius: '12px',
+      padding: '20px',
+      borderWidth: '1px',
+      shadow: 'sm',
+    },
+    input: {
+      borderRadius: '6px',
+      paddingX: '12px',
+      paddingY: '8px',
+      borderWidth: '1px',
+    },
+  },
+  customCss: '',
   configGroups: [],
   configGroup: {},
   configStyles: [],
@@ -128,6 +164,91 @@ export const THEME_PRESETS = [
         ...DEFAULT_THEME_TOKENS.typography,
         fontFamily: 'Poppins',
         fonts: { ...DEFAULT_THEME_TOKENS.typography.fonts, primary: 'Poppins' },
+      },
+    },
+  },
+  {
+    name: 'Emerald SaaS',
+    slug: 'emerald-saas',
+    configJson: {
+      ...DEFAULT_THEME_TOKENS,
+      colors: {
+        primary: '#059669',
+        secondary: '#0d9488',
+        background: '#ffffff',
+        surface: '#ecfdf5',
+        text: '#064e3b',
+        textMuted: '#475569',
+        border: '#d1fae5',
+      },
+      typography: {
+        ...DEFAULT_THEME_TOKENS.typography,
+        fontFamily: 'Plus Jakarta Sans',
+        fonts: {
+          ...DEFAULT_THEME_TOKENS.typography.fonts,
+          primary: 'Plus Jakarta Sans',
+          heading: 'Plus Jakarta Sans',
+          body: 'Inter',
+        },
+      },
+      borderRadius: {
+        ...DEFAULT_THEME_TOKENS.borderRadius,
+        md: '10px',
+        lg: '18px',
+      },
+    },
+  },
+  {
+    name: 'Editorial Serif',
+    slug: 'editorial-serif',
+    configJson: {
+      ...DEFAULT_THEME_TOKENS,
+      colors: {
+        primary: '#b45309',
+        secondary: '#78350f',
+        background: '#fffbeb',
+        surface: '#fef3c7',
+        text: '#1c1917',
+        textMuted: '#57534e',
+        border: '#e7e5e4',
+      },
+      typography: {
+        ...DEFAULT_THEME_TOKENS.typography,
+        fontFamily: 'Merriweather',
+        fonts: {
+          ...DEFAULT_THEME_TOKENS.typography.fonts,
+          primary: 'Merriweather',
+          heading: 'Playfair Display',
+          body: 'Lora',
+        },
+      },
+      borderRadius: {
+        ...DEFAULT_THEME_TOKENS.borderRadius,
+        sm: '2px',
+        md: '4px',
+        lg: '6px',
+      },
+    },
+  },
+  {
+    name: 'Minimal Monochrome',
+    slug: 'minimal-monochrome',
+    configJson: {
+      ...DEFAULT_THEME_TOKENS,
+      colors: {
+        primary: '#18181b',
+        secondary: '#52525b',
+        background: '#ffffff',
+        surface: '#f4f4f5',
+        text: '#09090b',
+        textMuted: '#71717a',
+        border: '#e4e4e7',
+      },
+      borderRadius: {
+        ...DEFAULT_THEME_TOKENS.borderRadius,
+        sm: '0px',
+        md: '2px',
+        lg: '4px',
       },
     },
   },
@@ -283,6 +404,14 @@ export function normalizeThemeConfig(config) {
     },
     spacing: { ...DEFAULT_THEME_TOKENS.spacing, ...asRecord(config.spacing) },
     borderRadius: { ...DEFAULT_THEME_TOKENS.borderRadius, ...asRecord(config.borderRadius) },
+    shadows: { ...DEFAULT_THEME_TOKENS.shadows, ...asRecord(config.shadows) },
+    layout: { ...DEFAULT_THEME_TOKENS.layout, ...asRecord(config.layout) },
+    components: {
+      button: { ...DEFAULT_THEME_TOKENS.components.button, ...asRecord(asRecord(config.components).button) },
+      card: { ...DEFAULT_THEME_TOKENS.components.card, ...asRecord(asRecord(config.components).card) },
+      input: { ...DEFAULT_THEME_TOKENS.components.input, ...asRecord(asRecord(config.components).input) },
+    },
+    customCss: typeof config.customCss === 'string' ? config.customCss : '',
     configGroups: groups,
     configGroup: configGroupFromGroups(groups),
     configStyles: normalizeConfigStyles(config.configStyles),
@@ -294,9 +423,18 @@ const isSafeCssDeclaration = (property, value) =>
   && String(value ?? '').trim() !== ''
   && !/[;{}<>\\\r\n]/.test(String(value));
 
+export function sanitizeThemeCustomCss(css) {
+  if (typeof css !== 'string') return '';
+  return css
+    .replace(/<\/?style[^>]*>/gi, '')
+    .replace(/@import\b[^;]*;?/gi, '')
+    .trim();
+}
+
 export function tokensToCssRules(tokens, scope = '') {
-  const styles = normalizeThemeConfig(tokens).configStyles;
-  return styles
+  const normalized = normalizeThemeConfig(tokens);
+  const styles = normalized.configStyles;
+  const rules = styles
     .filter((group) => /^[A-Za-z_][A-Za-z0-9_-]*$/.test(group.selector))
     .map((group) => {
       const selector = `${group.selectorType === 'id' ? '#' : '.'}${group.selector}`;
@@ -306,8 +444,14 @@ export function tokensToCssRules(tokens, scope = '') {
         .map((option) => `  ${option.property}: ${option.value};`);
       return declarations.length ? `${scopedSelector} {\n${declarations.join('\n')}\n}` : '';
     })
-    .filter(Boolean)
-    .join('\n\n');
+    .filter(Boolean);
+
+  const customCss = sanitizeThemeCustomCss(normalized.customCss);
+  if (customCss) {
+    rules.push(customCss);
+  }
+
+  return rules.join('\n\n');
 }
 
 export function tokensToCssVars(tokens) {
@@ -360,6 +504,25 @@ export function tokensToCssVars(tokens) {
   });
   Object.entries(normalized.borderRadius).forEach(([key, value]) => {
     vars[`--theme-radius-${normalizeKey(key)}`] = value;
+  });
+  Object.entries(normalized.shadows).forEach(([key, value]) => {
+    vars[`--theme-shadow-${normalizeKey(key)}`] = value;
+  });
+  Object.entries(normalized.layout).forEach(([key, value]) => {
+    vars[`--theme-layout-${normalizeKey(key)}`] = value;
+  });
+  Object.entries(normalized.components.button).forEach(([key, value]) => {
+    vars[`--theme-btn-${normalizeKey(key)}`] = key === 'shadow'
+      ? (normalized.shadows[value] || value)
+      : value;
+  });
+  Object.entries(normalized.components.card).forEach(([key, value]) => {
+    vars[`--theme-card-${normalizeKey(key)}`] = key === 'shadow'
+      ? (normalized.shadows[value] || value)
+      : value;
+  });
+  Object.entries(normalized.components.input).forEach(([key, value]) => {
+    vars[`--theme-input-${normalizeKey(key)}`] = value;
   });
   Object.entries(normalized.typography.sizes).forEach(([key, value]) => {
     vars[`--theme-font-size-${normalizeKey(key)}`] = value;

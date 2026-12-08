@@ -10,6 +10,11 @@ import { loadGoogleFont } from '../utils/loadGoogleFont';
 import { loadCustomFont } from '../utils/fontManager';
 import { registerFont } from '../utils/fontLoader';
 import { sanitizeRows } from '../utils/jsonImporter';
+import {
+  getAdvancedAttributes,
+  getAdvancedCssRules,
+  resolveAdvancedStyleObject,
+} from '../utils/advancedStyle';
 
 function getViewportDevice() {
   if (typeof window === 'undefined') return 'desktop';
@@ -141,9 +146,14 @@ function PublishedElement({ el, device, publishedPages, draftPages, onNavigatePu
     (device === 'desktop' && hideOn.desktop);
   if (hidden) return null;
 
+  const advStyle = resolveAdvancedStyleObject(el.advancedStyle, device);
+  const advAttrs = getAdvancedAttributes(el.advancedStyle, `el-${el.id}`);
+  const advCss = getAdvancedCssRules(el.advancedStyle, `#${advAttrs.id}`);
+
   if (el.type === 'container') {
     return (
-      <div style={{ width: '100%' }}>
+      <div id={advAttrs.id} className={advAttrs.className || undefined} style={{ width: '100%', ...advStyle }}>
+        {advCss && <style>{advCss}</style>}
         <PublishedRows
           rows={el.rows || []}
           device={device}
@@ -156,7 +166,8 @@ function PublishedElement({ el, device, publishedPages, draftPages, onNavigatePu
   }
 
   return (
-    <div style={{ width: '100%' }}>
+    <div id={advAttrs.id} className={advAttrs.className || undefined} style={{ width: '100%', ...advStyle }}>
+      {advCss && <style>{advCss}</style>}
       <ElementPreview
         el={el}
         isSelected={false}
@@ -263,29 +274,39 @@ function PublishedRow({ row, device, publishedPages, draftPages, onNavigatePubli
       ? gap.tablet
       : gap.desktop;
 
+  const advStyle = resolveAdvancedStyleObject(row.advancedStyle, device);
+  const advAttrs = getAdvancedAttributes(row.advancedStyle, `row-${row.id}`);
+  const advCss = getAdvancedCssRules(row.advancedStyle, `#${advAttrs.id}`);
+
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: isStacked ? 'column' : 'row',
-        gap: columnGap * 4,
-        paddingTop: paddingY * 4,
-        paddingBottom: paddingY * 4,
-        paddingLeft: paddingX * 4,
-        paddingRight: paddingX * 4,
-      }}
-    >
-      {(row.cols || []).map((col) => (
-        <PublishedCol
-          key={col.id}
-          col={col}
-          device={device}
-          publishedPages={publishedPages}
-          draftPages={draftPages}
-          onNavigatePublished={onNavigatePublished}
-        />
-      ))}
-    </div>
+    <>
+      {advCss && <style>{advCss}</style>}
+      <div
+        id={advAttrs.id}
+        className={advAttrs.className || undefined}
+        style={{
+          display: 'flex',
+          flexDirection: isStacked ? 'column' : 'row',
+          gap: columnGap * 4,
+          paddingTop: paddingY * 4,
+          paddingBottom: paddingY * 4,
+          paddingLeft: paddingX * 4,
+          paddingRight: paddingX * 4,
+          ...advStyle,
+        }}
+      >
+        {(row.cols || []).map((col) => (
+          <PublishedCol
+            key={col.id}
+            col={col}
+            device={device}
+            publishedPages={publishedPages}
+            draftPages={draftPages}
+            onNavigatePublished={onNavigatePublished}
+          />
+        ))}
+      </div>
+    </>
   );
 }
 

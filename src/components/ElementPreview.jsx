@@ -5,6 +5,7 @@ import { getResponsiveTypographyClassName, getResponsiveTypographyClasses, getRe
 import { resolveColor, resolveRadius } from '../utils/themeDefaults';
 import { ChevronDown, Menu, X, Lock, Mail, User, Eye, EyeOff, Type, Phone } from 'lucide-react';
 import { getFooterColors, getFooterNavigationGroups, normalizeFooterHref, parseFooterSocialLinks } from '../utils/footerUtils';
+import GeneratedJsxPreview from './GeneratedJsxPreview';
 
 const roundedCls = { none: '', sm: 'rounded-sm', md: 'rounded-md', lg: 'rounded-lg', full: 'rounded-full' };
 
@@ -685,6 +686,9 @@ export default function ElementPreview({ el, device, publishedPages, draftPages,
   }
 
   switch (el.type) {
+    case 'generated-jsx':
+      return <GeneratedJsxPreview componentName={el.componentName} jsx={el.jsx} />;
+
     case 'button': {
       const typography = getResponsiveTypographyStyles(el, device);
       const isSecondary = el.variant === 'secondary';

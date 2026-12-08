@@ -12,6 +12,8 @@ import {
   X,
   Paintbrush,
   Plus,
+  Layers,
+  Code2,
 } from 'lucide-react';
 import useBuilderStore from '../store/builderStore';
 import { loadGoogleFont } from '../utils/loadGoogleFont';
@@ -24,8 +26,10 @@ const TABS = [
   { id: 'palette', label: 'Color Palette', Icon: Palette },
   { id: 'typography', label: 'Fonts & Text', Icon: Type },
   { id: 'spacing', label: 'Spacing & Radius', Icon: Maximize2 },
+  { id: 'effects', label: 'Layout & Effects', Icon: Layers },
   { id: 'config', label: 'Config Groups', Icon: Sliders },
   { id: 'styles', label: 'Config Styles', Icon: Paintbrush },
+  { id: 'customCss', label: 'Custom CSS', Icon: Code2 },
 ];
 
 const slugify = (value) => value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'theme';

@@ -197,7 +197,11 @@ Required body:
 ```
 
 `name` must contain non-whitespace text. `contentJson` must be a JSON object or
-array. New components start at version `1`.
+array. Builder components use `contentJson.rows`; a design-converted JSX block
+is stored as a `generated-jsx` row element with its component name and JSX
+source, so it can be loaded and dragged like other saved components. Its JSX
+content remains a single block rather than editable builder elements. New
+components start at version `1`.
 
 ### `GET /api/components/:id`
 

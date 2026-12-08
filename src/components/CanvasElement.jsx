@@ -4,6 +4,11 @@ import { Trash2, GripVertical, Copy } from 'lucide-react';
 import ElementPreview from './ElementPreview';
 import RowsCanvas from './RowsCanvas';
 import useBuilderStore from '../store/builderStore';
+import {
+  getAdvancedAttributes,
+  getAdvancedCssRules,
+  resolveAdvancedStyleObject,
+} from '../utils/advancedStyle';
 
 export default function CanvasElement({ el, hops, isSelected, device }) {
   const { select, removeElement, duplicateElement } = useBuilderStore();
@@ -29,6 +34,9 @@ export default function CanvasElement({ el, hops, isSelected, device }) {
   const isContainer = el.type === 'container';
   const isModal = el.type === 'modal';
   const isNestWrapper = isContainer && el.isNestWrapper;
+  const advStyle = resolveAdvancedStyleObject(el.advancedStyle, device);
+  const advAttrs = getAdvancedAttributes(el.advancedStyle, `el-${el.id}`);
+  const advCss = getAdvancedCssRules(el.advancedStyle, `#${advAttrs.id}`);
 
   if (isNestWrapper) {
     return (
@@ -133,7 +141,8 @@ export default function CanvasElement({ el, hops, isSelected, device }) {
           </div>
         )}
 
-        <div className="p-2">
+        <div id={advAttrs.id} className={`p-2 ${advAttrs.className}`} style={advStyle}>
+          {advCss && <style>{advCss}</style>}
           <ElementPreview
             el={el}
             isSelected={isSelected}
@@ -188,7 +197,8 @@ export default function CanvasElement({ el, hops, isSelected, device }) {
         </div>
       )}
 
-      <div className="p-2">
+      <div id={advAttrs.id} className={`p-2 ${advAttrs.className}`} style={advStyle}>
+        {advCss && <style>{advCss}</style>}
         <ElementPreview el={el} isSelected={isSelected} device={device} />
       </div>
     </div>

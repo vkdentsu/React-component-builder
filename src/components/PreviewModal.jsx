@@ -1,8 +1,13 @@
 import { useState } from 'react';
-import { X, Monitor, Tablet, Smartphone } from 'lucide-react';
+import { X, Monitor, Tablet, Smartphone, Save } from 'lucide-react';
 import ElementPreview from './ElementPreview';
 import useBuilderStore from '../store/builderStore';
 import ThemeProvider from './ThemeProvider';
+import {
+  getAdvancedAttributes,
+  getAdvancedCssRules,
+  resolveAdvancedStyleObject,
+} from '../utils/advancedStyle';
 
 const DEVICES = [
   { id: 'desktop', label: 'Desktop', Icon: Monitor,    width: '100%'  },
@@ -19,16 +24,22 @@ function PreviewElement({ el, device }) {
     (device === 'desktop' && hideOn.desktop);
   if (hidden) return null;
 
+  const advStyle = resolveAdvancedStyleObject(el.advancedStyle, device);
+  const advAttrs = getAdvancedAttributes(el.advancedStyle, `el-${el.id}`);
+  const advCss = getAdvancedCssRules(el.advancedStyle, `#${advAttrs.id}`);
+
   if (el.type === 'container') {
     return (
-      <div style={{ width: '100%' }}>
+      <div id={advAttrs.id} className={advAttrs.className || undefined} style={{ width: '100%', ...advStyle }}>
+        {advCss && <style>{advCss}</style>}
         <PreviewRows rows={el.rows || []} device={device} />
       </div>
     );
   }
 
   return (
-    <div style={{ width: '100%' }}>
+    <div id={advAttrs.id} className={advAttrs.className || undefined} style={{ width: '100%', ...advStyle }}>
+      {advCss && <style>{advCss}</style>}
       <ElementPreview el={el} isSelected={false} device={device} />
     </div>
   );
@@ -126,22 +137,32 @@ function PreviewRow({ row, device }) {
       : device === "tablet"
       ? gap.tablet
       : gap.desktop;
-  return (
-    <div style={{
-        display: "flex",
-        flexDirection: isStacked ? "column" : "row",
-        gap: columnGap * 4,
-        paddingTop: paddingY * 4,
-        paddingBottom: paddingY * 4,
+  const advStyle = resolveAdvancedStyleObject(row.advancedStyle, device);
+  const advAttrs = getAdvancedAttributes(row.advancedStyle, `row-${row.id}`);
+  const advCss = getAdvancedCssRules(row.advancedStyle, `#${advAttrs.id}`);
 
-        paddingLeft: paddingX * 4,
-        paddingRight: paddingX * 4,
-      }}>
-      
-      {row.cols.map((col) => (
-        <PreviewCol key={col.id} col={col} device={device} />
-      ))}
-    </div>
+  return (
+    <>
+      {advCss && <style>{advCss}</style>}
+      <div
+        id={advAttrs.id}
+        className={advAttrs.className || undefined}
+        style={{
+          display: "flex",
+          flexDirection: isStacked ? "column" : "row",
+          gap: columnGap * 4,
+          paddingTop: paddingY * 4,
+          paddingBottom: paddingY * 4,
+          paddingLeft: paddingX * 4,
+          paddingRight: paddingX * 4,
+          ...advStyle,
+        }}
+      >
+        {row.cols.map((col) => (
+          <PreviewCol key={col.id} col={col} device={device} />
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -155,22 +176,34 @@ function PreviewRows({ rows, device }) {
   );
 }
 
-export default function PreviewModal({ open, onClose }) {
-  const { rows, documents, activeDocId, globalFont } = useBuilderStore();
+export default function PreviewModal({
+  open,
+  onClose,
+  onSaveAsPage,
+  rowsOverride,
+  nameOverride,
+  globalFontOverride,
+  themeOverride,
+}) {
+  const store = useBuilderStore();
+  const rows = rowsOverride ?? store.rows;
+  const { documents, activeDocId, globalFont } = store;
   const [device, setDevice] = useState('desktop');
 
   const activeDoc = documents.find((d) => d.id === activeDocId);
+  const previewName = nameOverride ?? activeDoc?.name ?? 'Component';
+  const previewFont = globalFontOverride ?? globalFont;
   const deviceWidth = DEVICES.find((d) => d.id === device)?.width || '100%';
 
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-gray-900/95 backdrop-blur-sm" style={{fontFamily: globalFont,}}>
+    <div className="fixed inset-0 z-50 flex flex-col bg-gray-900/95 backdrop-blur-sm" style={{fontFamily: previewFont,}}>
       {/* Toolbar */}
       <div className="flex items-center justify-between px-5 py-3 bg-gray-900 border-b border-gray-700 shrink-0">
         <div className="flex items-center gap-3">
           <span className="text-sm font-semibold text-white">
-            Preview — {activeDoc?.name || 'Component'}
+            Preview — {previewName}
           </span>
           <span className="text-xs text-gray-500 bg-gray-800 px-2 py-0.5 rounded">
             {deviceWidth === '100%' ? 'Full width' : deviceWidth}
@@ -192,12 +225,23 @@ export default function PreviewModal({ open, onClose }) {
           ))}
         </div>
 
-        <button
-          onClick={onClose}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-gray-400 hover:text-white hover:bg-gray-800 rounded-lg transition-colors duration-150"
-        >
-          <X size={14} /> Close
-        </button>
+        <div className="flex items-center gap-2">
+          {onSaveAsPage && (
+            <button
+              type="button"
+              onClick={onSaveAsPage}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg transition-colors duration-150"
+            >
+              <Save size={13} /> Save as Page
+            </button>
+          )}
+          <button
+            onClick={onClose}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-gray-400 hover:text-white hover:bg-gray-800 rounded-lg transition-colors duration-150"
+          >
+            <X size={14} /> Close
+          </button>
+        </div>
       </div>
 
       {/* Preview area */}
@@ -205,6 +249,7 @@ export default function PreviewModal({ open, onClose }) {
         {/* Device frame */}
         <ThemeProvider
           scope=".theme-canvas"
+          theme={themeOverride}
           style={{
             width: deviceWidth,
             transition: 'width 0.3s ease',
