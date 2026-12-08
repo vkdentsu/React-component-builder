@@ -1623,7 +1623,7 @@ const PANELS = {
   footer:    FooterProps,
   'generated-jsx': GeneratedJsxProps,
 };
-
+ 
 /* ── Main export */
 export default function PropsPanel() {
   const { selectedId, getSelectedRow, getSelectedElement, updateElement, updateRow, globalFont, setGlobalFont } = useBuilderStore();
