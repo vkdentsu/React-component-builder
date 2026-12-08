@@ -42,7 +42,10 @@ export default function GenerateWithAI() {
   const openInBuilder = () => {
     if (!generatedDocument) return;
     navigate("/custom-builder", {
-      state: { generatedBuilderDocument: generatedDocument },
+      state: {
+        generatedBuilderDocument: generatedDocument,
+        aiCreationPrompt: submittedPrompt,
+      },
     });
   };
 
