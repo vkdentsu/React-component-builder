@@ -477,10 +477,12 @@ const toDefaultSlugUrl = (label) => {
   return slug ? `/${slug}` : '/';
 };
 
-function NavbarProps({ el, update }) {
+function NavbarProps({ el, update, guestMode = false }) {
   const [publishedPages, setPublishedPages] = useState([]);
 
   useEffect(() => {
+    if (guestMode) return undefined;
+
     let active = true;
     authenticatedFetch('/api/pages?status=PUBLISHED')
       .then((res) => (res.ok ? res.json() : { data: [] }))
@@ -493,7 +495,7 @@ function NavbarProps({ el, update }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [guestMode]);
 
   const menuLabels = (el.links || '')
     .split(',')
@@ -1621,7 +1623,7 @@ const PANELS = {
   footer:    FooterProps,
   'generated-jsx': GeneratedJsxProps,
 };
-
+ 
 /* ── Main export */
 export default function PropsPanel() {
   const { selectedId, getSelectedRow, getSelectedElement, updateElement, updateRow, globalFont, setGlobalFont } = useBuilderStore();
@@ -1735,7 +1737,10 @@ export default function PropsPanel() {
 
         {activeInspectorTab === 'content' && selectedEl && ElPanel && (
           <>
-            <ElPanel el={selectedEl} update={(patch) => updateElement(selectedEl.id, patch)} />
+            <ElPanel
+              el={selectedEl}
+              update={(patch) => updateElement(selectedEl.id, patch)}
+            />
             <ResponsiveSection el={selectedEl} update={(patch) => updateElement(selectedEl.id, patch)} />
           </>
         )}

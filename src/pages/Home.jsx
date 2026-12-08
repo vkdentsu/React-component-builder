@@ -21,6 +21,7 @@ export default function Home() {
           <div className="navLinks">
             <a href="#get-started">Get started</a>
             <a href="#design-workflow">Build Using Design</a>
+            <Link to="/generate-ai">Generate with AI</Link>
             <a href="#component-workflow">Build Using Components</a>
             {currentUser ? (
               <Link
@@ -54,6 +55,13 @@ export default function Home() {
               onClick={() => navigate("/upload")}
             >
               Build Using Design
+            </button>
+            <button
+              type="button"
+              className="btn btn-green"
+              onClick={() => navigate("/generate-ai")}
+            >
+              Generate with AI
             </button>
             <button
               type="button"

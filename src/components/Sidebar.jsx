@@ -112,7 +112,7 @@ function SidebarAccordion({ id, title, isOpen, onToggle, className, children }) 
   );
 }
 
-export default function Sidebar({ onSaveComponent, isSavingComponent }) {
+export default function Sidebar({ onSaveComponent, isSavingComponent, guestMode = false }) {
   const [savedComponents, setSavedComponents] = useState([]);
   const [previewComponentId, setPreviewComponentId] = useState(null);
   const [savedComponentsLoading, setSavedComponentsLoading] = useState(true);
@@ -130,6 +130,8 @@ export default function Sidebar({ onSaveComponent, isSavingComponent }) {
   );
 
   useEffect(() => {
+    if (guestMode) return undefined;
+
     let cancelled = false;
     const fetchSavedComponents = async () => {
       setSavedComponentsLoading(true);
@@ -154,7 +156,7 @@ export default function Sidebar({ onSaveComponent, isSavingComponent }) {
       cancelled = true;
       window.removeEventListener('components:saved', fetchSavedComponents);
     };
-  }, [refreshKey]);
+  }, [guestMode, refreshKey]);
 
   const retrieveSavedComponent = async (componentId) => {
     setLoadingComponentId(componentId);
@@ -240,16 +242,21 @@ export default function Sidebar({ onSaveComponent, isSavingComponent }) {
             <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400">
               Saved Components
             </p>
-            <button
-              type="button"
-              onClick={() => setRefreshKey((key) => key + 1)}
-              disabled={savedComponentsLoading}
-              title="Refresh saved components"
-              className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 disabled:opacity-50"
-            >
-              <RefreshCw size={12} className={savedComponentsLoading ? 'animate-spin' : ''} />
-            </button>
+            {!guestMode && (
+              <button
+                type="button"
+                onClick={() => setRefreshKey((key) => key + 1)}
+                disabled={savedComponentsLoading}
+                title="Refresh saved components"
+                className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 disabled:opacity-50"
+              >
+                <RefreshCw size={12} className={savedComponentsLoading ? 'animate-spin' : ''} />
+              </button>
+            )}
           </div>
+          {guestMode && (
+            <p className="px-1 py-2 text-xs text-gray-400">Sign in to access your saved components.</p>
+          )}
           {savedComponentsLoading && (
             <p className="px-1 py-2 text-xs text-gray-400">Loading components...</p>
           )}

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import {
   DndContext,
@@ -34,6 +34,7 @@ import { authenticatedFetch } from '../utils/api';
 import { ensureUserTheme } from '../utils/ensureUserTheme';
 import { generateJSX } from '../utils/codeGen';
 import { deployProjectToVercel } from '../utils/projectDeployment';
+import { hasUnexpiredAuthToken } from '../utils/auth';
 import { tokensToCssRules, tokensToCssString } from '../utils/themeDefaults';
 
 function isHttpsUrl(value) {
@@ -78,6 +79,8 @@ async function savePublishingResult(documentId, publishingResult) {
 }
 
 export default function CustomBuilder() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const pageIdFromUrl = searchParams.get('pageId');
   const [exportOpen, setExportOpen] = useState(false);
@@ -96,6 +99,7 @@ export default function CustomBuilder() {
   const [integrationConnections, setIntegrationConnections] = useState({ vercel: null });
   const [isDeploying, setIsDeploying] = useState(false);
   const loadedPublishingResultsRef = useRef(new Set());
+  const initializedGeneratedLocationRef = useRef(null);
   const showToast = useCallback((message, type = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3500);
@@ -132,6 +136,7 @@ export default function CustomBuilder() {
     setActiveDbPageId,
     loadPageFromDb,
     initNewDbPage,
+    openAiBuilderDocument,
     markComponentSaved,
     fetchThemes,
     activeTheme,
@@ -140,9 +145,11 @@ export default function CustomBuilder() {
     isThemeModalOpen,
     closeThemeModal,
   } = useBuilderStore();
+  const isGuestMode = !hasUnexpiredAuthToken();
   const isComponentMode = !pageIdFromUrl && builderMode === 'component';
   const loadedPageIdRef = useRef(null);
   const activeDocument = documents.find((document) => document.id === activeDocId);
+  const canSaveAsComponent = isComponentMode || activeDocument?.source === 'ai';
   const savedPublishingResults = publishingResults?.[activeDocId];
   const deployment = savedPublishingResults?.deployment
     && typeof savedPublishingResults.deployment.projectId === 'string'
@@ -152,7 +159,27 @@ export default function CustomBuilder() {
     : null;
 
   useEffect(() => {
-    if (isComponentMode) return undefined;
+    const generatedDocument = location.state?.generatedBuilderDocument;
+    if (!generatedDocument || initializedGeneratedLocationRef.current === location.key) return;
+
+    initializedGeneratedLocationRef.current = location.key;
+    try {
+      openAiBuilderDocument(generatedDocument);
+      navigate(`${location.pathname}${location.search}${location.hash}`, {
+        replace: true,
+        state: null,
+      });
+    } catch (error) {
+      console.error('Could not open the generated page in the builder:', error);
+      navigate('/generate-ai', {
+        replace: true,
+        state: { builderImportError: error.message || 'Could not open the generated page in the builder.' },
+      });
+    }
+  }, [location, navigate, openAiBuilderDocument]);
+
+  useEffect(() => {
+    if (isGuestMode || isComponentMode) return undefined;
     let cancelled = false;
     authenticatedFetch('/api/integrations/connections')
       .then(async (response) => {
@@ -166,10 +193,10 @@ export default function CustomBuilder() {
     return () => {
       cancelled = true;
     };
-  }, [isComponentMode, showToast]);
+  }, [isComponentMode, isGuestMode, showToast]);
 
   useEffect(() => {
-    if (!activeDocId || loadedPublishingResultsRef.current.has(activeDocId)) return undefined;
+    if (isGuestMode || !activeDocId || loadedPublishingResultsRef.current.has(activeDocId)) return undefined;
     loadedPublishingResultsRef.current.add(activeDocId);
     let cancelled = false;
     authenticatedFetch(`/api/integrations/publishing-results/${encodeURIComponent(activeDocId)}`)
@@ -204,7 +231,7 @@ export default function CustomBuilder() {
     return () => {
       cancelled = true;
     };
-  }, [activeDocId, savedPublishingResults, setPublishingResults, showToast]);
+  }, [activeDocId, isGuestMode, savedPublishingResults, setPublishingResults, showToast]);
 
   const handleDeployToVercel = async () => {
     if (!integrationConnections.vercel) {
@@ -652,8 +679,8 @@ export default function CustomBuilder() {
   };
 
   useEffect(() => {
-    fetchThemes();
-  }, [fetchThemes]);
+    if (!isGuestMode) fetchThemes();
+  }, [fetchThemes, isGuestMode]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
@@ -925,6 +952,7 @@ export default function CustomBuilder() {
     >
       <div className="flex flex-col h-screen overflow-hidden bg-gray-50" style={{ fontFamily: globalFont, }}>
         <Toolbar
+          guestMode={isGuestMode}
           onExport={() => setExportOpen(true)}
           onExportJson={() => setExportJsonOpen(true)}
           onImportJson={() => setImportJsonOpen(true)}
@@ -953,15 +981,16 @@ export default function CustomBuilder() {
         )}
         <div className="flex flex-1 min-h-0">
           <Sidebar
-            onSaveComponent={isComponentMode ? () => {
+            guestMode={isGuestMode}
+            onSaveComponent={!isGuestMode && canSaveAsComponent ? () => {
               const activeDocument = documents.find((document) => document.id === activeDocId);
               setComponentName(activeDocument?.name || 'My Component');
               setSaveComponentOpen(true);
             } : undefined}
-            isSavingComponent={isComponentMode && isSavingComponent}
+            isSavingComponent={!isGuestMode && canSaveAsComponent && isSavingComponent}
           />
           <Canvas />
-          <PropsPanel />
+          <PropsPanel guestMode={isGuestMode} />
         </div>
       </div>
 

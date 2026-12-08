@@ -1,5 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import { buildDesignToJsxPrompt } from "./prompts/designToJsx.js";
+import requireAuthenticatedUser from "./requireAuthenticatedUser.js";
 
 export default async function handler(req, res) {
     
@@ -8,6 +9,8 @@ export default async function handler(req, res) {
             error: "Method not allowed.",
         });
     }
+
+    if (!(await requireAuthenticatedUser(req, res))) return;
 
     try {
         const apiKey = process.env.GEMINI_API_KEY;

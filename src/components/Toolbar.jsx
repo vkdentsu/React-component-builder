@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Monitor, Tablet, Smartphone, Trash2, Code2, Undo2, Redo2, Eye, Upload, FileJson, ArrowLeft, Save, Globe, ExternalLink, ChevronDown } from 'lucide-react';
+import { Monitor, Tablet, Smartphone, Trash2, Code2, Undo2, Redo2, Eye, Upload, FileJson, ArrowLeft, Save, Globe, ExternalLink, ChevronDown, Pencil, Check, X } from 'lucide-react';
 import useBuilderStore from '../store/builderStore';
 import DocumentSwitcher from './DocumentSwitcher';
 
@@ -29,11 +29,18 @@ export default function Toolbar({
   isPublishingPage,
   showExportJsx = false,
   showDeviceSwitcher = false,
+  guestMode = false,
 }) {
   const navigate = useNavigate();
-  const { device, setDevice, clearAll, undo, redo } = useBuilderStore();
+  const { device, setDevice, clearAll, undo, redo, documents, activeDocId, renameDocument } = useBuilderStore();
   const isPublished = pageMeta?.status === 'PUBLISHED';
+  const activeDocument = documents.find((document) => document.id === activeDocId);
+  const isAiDocument = activeDocument?.source === 'ai';
   const [jsonMenuOpen, setJsonMenuOpen] = useState(false);
+  const [isRenamingAiDocument, setIsRenamingAiDocument] = useState(false);
+  const [aiDocumentName, setAiDocumentName] = useState('');
+  const aiDocumentNameInputRef = useRef(null);
+  const cancelAiRenameOnBlurRef = useRef(false);
   const jsonMenuRef = useRef(null);
 
   useEffect(() => {
@@ -53,24 +60,115 @@ export default function Toolbar({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [jsonMenuOpen]);
 
+  useEffect(() => {
+    if (isRenamingAiDocument) {
+      aiDocumentNameInputRef.current?.focus();
+      aiDocumentNameInputRef.current?.select();
+    }
+  }, [isRenamingAiDocument]);
+
+  const startRenamingAiDocument = () => {
+    setAiDocumentName(activeDocument?.name || 'AI Generated Page');
+    setIsRenamingAiDocument(true);
+  };
+
+  const finishRenamingAiDocument = (save = true) => {
+    const name = aiDocumentName.trim();
+    if (save && activeDocument && name) {
+      renameDocument(activeDocument.id, name);
+    }
+    setIsRenamingAiDocument(false);
+  };
+
   return (
     <header className="h-12 bg-white border-b border-gray-200 flex items-center justify-between px-3 sm:px-4 shrink-0 gap-2 min-w-0">
       {/* Brand + document switcher */}
       <div className="flex items-center gap-1.5 min-w-0 shrink">
         <button
-          onClick={() => navigate('/dashboard')}
+          onClick={() => navigate(isAiDocument ? '/generate-ai' : guestMode ? '/generate-ai' : '/dashboard')}
           className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg border border-slate-200 transition-colors shrink-0"
-          title="Return to Dashboard"
+          title={isAiDocument || guestMode ? 'Return to AI generation' : 'Return to Dashboard'}
         >
           <ArrowLeft size={13} />
-          <span className="hidden sm:inline">Dashboard</span>
+          <span className="hidden sm:inline">{isAiDocument || guestMode ? 'AI Generator' : 'Dashboard'}</span>
         </button>
         <div className="w-6 h-6 rounded-md bg-gradient-to-br from-blue-500 to-violet-600 hidden sm:flex items-center justify-center shrink-0">
           <Code2 size={13} className="text-white" />
         </div>
         <span className="font-semibold text-sm text-gray-800 hidden xl:inline shrink-0">Compify</span>
         <div className="ml-0.5 flex items-center min-w-0">
-          <DocumentSwitcher />
+          {isAiDocument ? (
+            <div className="flex min-w-0 items-center gap-1">
+              {isRenamingAiDocument ? (
+                <>
+                  <input
+                    ref={aiDocumentNameInputRef}
+                    aria-label="Page name"
+                    maxLength={100}
+                    value={aiDocumentName}
+                    onChange={(event) => setAiDocumentName(event.target.value)}
+                    onBlur={() => {
+                      if (cancelAiRenameOnBlurRef.current) {
+                        cancelAiRenameOnBlurRef.current = false;
+                        return;
+                      }
+                      finishRenamingAiDocument();
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        finishRenamingAiDocument();
+                      }
+                      if (event.key === 'Escape') {
+                        event.preventDefault();
+                        cancelAiRenameOnBlurRef.current = true;
+                        event.currentTarget.blur();
+                        finishRenamingAiDocument(false);
+                      }
+                    }}
+                    className="w-36 rounded border border-blue-300 px-2 py-1 text-xs text-gray-700 outline-none focus:ring-1 focus:ring-blue-400"
+                  />
+                  <button
+                    type="button"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => finishRenamingAiDocument()}
+                    aria-label="Save page name"
+                    title="Save page name"
+                    className="rounded p-1 text-emerald-600 hover:bg-emerald-50"
+                  >
+                    <Check size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => finishRenamingAiDocument(false)}
+                    aria-label="Cancel renaming"
+                    title="Cancel"
+                    className="rounded p-1 text-gray-500 hover:bg-gray-100"
+                  >
+                    <X size={14} />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="max-w-[160px] truncate px-2.5 py-1.5 text-xs font-medium text-gray-700">
+                    {activeDocument?.name || 'AI Generated Page'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={startRenamingAiDocument}
+                    aria-label="Edit page name"
+                    title="Edit page name"
+                    className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                  >
+                    <Pencil size={13} />
+                  </button>
+                </>
+              )}
+            </div>
+          ) : (
+            <DocumentSwitcher />
+          )}
         </div>
       </div>
 

@@ -10,6 +10,7 @@ import {
 
 import Home from "./pages/Home";
 import UploadDesign from "./pages/UploadDesign";
+import GenerateWithAI from "./pages/GenerateWithAI";
 import Processing from "./pages/Processing";
 import GeneratedProject from "./pages/GeneratedProject";
 import CustomBuilder from "./pages/CustomBuilder";
@@ -56,11 +57,29 @@ function App() {
       <AuthRedirector />
       <Routes>
         <Route path="/" element={<Home />} />
-        <Route path="/upload" element={<UploadDesign />} />
-        <Route path="/processing" element={<Processing />} />
+        <Route
+          path="/upload"
+          element={<RequireAuth><UploadDesign /></RequireAuth>}
+        />
+        <Route
+          path="/generate-ai"
+          element={<RequireAuth><GenerateWithAI /></RequireAuth>}
+        />
+        <Route
+          path="/processing"
+          element={<RequireAuth><Processing /></RequireAuth>}
+        />
         <Route path="/generated" element={<GeneratedProject />} />
         <Route
           path="/custom-builder"
+          element={
+            <RequireAuth>
+              <CustomBuilder />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/ai-builder"
           element={
             <RequireAuth>
               <CustomBuilder />

@@ -51,6 +51,8 @@ function Processing() {
                     state: {
                         pageName,
                         generatedJSX: generatedCode,
+                        desktopFile,
+                        mobileFile,
                     },
                 });
 

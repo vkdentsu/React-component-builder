@@ -40,6 +40,39 @@ response bodies, and return errors in this format:
 Successful resource responses use `{ "data": ... }`; list endpoints return
 `{ "data": [...] }`. Delete endpoints return `204 No Content`.
 
+## AI Generation
+
+### `POST /api/generate-from-prompt`
+
+Generate a landing page from a text description using the server-configured
+Gemini API key. Optionally include design images to generate an editable page
+from a screenshot. This endpoint requires a valid signed-in user bearer token.
+The response contains editable Component Builder rows.
+
+Request:
+
+```json
+{
+  "prompt": "Create a warm landing page for a neighborhood coffee house."
+}
+```
+
+The `prompt` field is required and limited to 4,000 characters. Successful
+responses return `{ "success": true, "data": { "name": "...", "rows": [...] } }`.
+Gemini credentials remain server-side in `GEMINI_API_KEY`.
+
+The AI generation serverless functions verify bearer tokens with the
+authentication API's `GET /api/auth/me` endpoint. Set the server-side
+`AUTH_API_URL` to the authentication backend origin (without an `/api` suffix).
+When unset, `VITE_BACKEND_URL` or `Vite_BACKEND_URL` is used as a fallback.
+Requests fail closed if the authentication service cannot be configured or
+reached.
+
+To guide generation with a desktop screenshot, include `pageName` and
+`desktopImage` (`data` as base64 and `mime_type` as `image/png`, `image/jpeg`,
+or `image/webp`). `mobileImage` is optional and may only be sent with a desktop
+image. Uploaded images are sent to Gemini and are not saved by this endpoint.
+
 ## Health
 
 ### `GET /api/health`

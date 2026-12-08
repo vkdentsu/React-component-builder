@@ -561,8 +561,34 @@ const responsiveTypographyFields = {
 
 const migrateResponsiveTypography = (element) => {
   const fields = responsiveTypographyFields[element.type];
-  if (!fields) return element;
-  const next = { ...element };
+  let next = element;
+  if (
+    (element.type === 'navbar' || element.type === 'footer')
+    && Array.isArray(next.links)
+  ) {
+    next = { ...element };
+    const links = next.links
+      .map((link) => typeof link === 'string'
+        ? { label: link }
+        : link && typeof link === 'object'
+          ? link
+          : null)
+      .filter((link) => typeof (link?.label || link?.name || link?.title) === 'string');
+    const linkUrls = {
+      ...(next.linkUrls && typeof next.linkUrls === 'object' ? next.linkUrls : {}),
+    };
+
+    links.forEach((link) => {
+      const label = link.label || link.name || link.title;
+      const href = link.url || link.href;
+      if (typeof href === 'string') linkUrls[label] = href;
+    });
+
+    next.links = links.map((link) => link.label || link.name || link.title).join(', ');
+    next.linkUrls = linkUrls;
+  }
+  if (!fields) return next;
+  next = { ...next };
   if (element.type === 'alert' && next.fontSize && !next.titleFontSize) {
     next.titleFontSize = next.fontSize;
     next.titleFontWeight = next.fontWeight;
@@ -1571,6 +1597,57 @@ const useBuilderStore = create(
         });
       },
 
+      openAiBuilderDocument: (input) => {
+        const { documents, rows, activeDocId } = get();
+        const syncedDocs = documents.map((document) =>
+          document.id === activeDocId ? { ...document, rows } : document
+        );
+        const themeId = get().activeTheme?.id || BUILT_IN_PRESET_THEMES[0].id;
+
+        let name = 'AI Generated Page';
+        let aiRows = [];
+        if (input) {
+          const validation = validateImportJson(input);
+          if (!validation.isValid) {
+            throw new Error(validation.error || 'Invalid AI-generated page layout.');
+          }
+
+          const data = validation.data;
+          const rawRows = Array.isArray(data.rows) ? data.rows : Array.isArray(data) ? data : [];
+          if (!rawRows.length) {
+            throw new Error('The AI-generated page does not contain any rows.');
+          }
+          name = typeof data.name === 'string' && data.name.trim()
+            ? data.name.trim()
+            : name;
+          aiRows = migrateRows(sanitizeRows(rawRows));
+        }
+
+        const slug = name
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '') || 'ai-generated-page';
+        const aiDocument = {
+          id: nanoid(),
+          name,
+          rows: aiRows,
+          source: 'ai',
+        };
+        set({
+          builderMode: 'page',
+          activeDbPageId: null,
+          pageMeta: { name, slug, themeId, status: 'DRAFT' },
+          documents: [...syncedDocs, aiDocument],
+          activeDocId: aiDocument.id,
+          rows: aiDocument.rows,
+          selectedId: null,
+          selectedType: null,
+          _history: { past: [], future: [] },
+        });
+        return aiDocument;
+      },
+
       switchDocument: (docId) => {
         const { documents, rows, activeDocId } = get();
         if (docId === activeDocId) return;
@@ -1588,9 +1665,15 @@ const useBuilderStore = create(
       },
 
       renameDocument: (docId, name) => {
-        set((s) => ({
-          documents: s.documents.map((d) => (d.id === docId ? { ...d, name } : d)),
-        }));
+        set((s) => {
+          const document = s.documents.find((item) => item.id === docId);
+          return {
+            documents: s.documents.map((item) => (item.id === docId ? { ...item, name } : item)),
+            ...(docId === s.activeDocId && document?.source === 'ai'
+              ? { pageMeta: { ...s.pageMeta, name } }
+              : {}),
+          };
+        });
       },
 
       deleteDocument: (docId) => {
