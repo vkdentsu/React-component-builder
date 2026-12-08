@@ -54,7 +54,7 @@ function GeneratedProject() {
                 desktopFile,
                 mobileFile,
             );
-            navigate("/ai-builder", {
+            navigate("/custom-builder", {
                 state: { generatedBuilderDocument },
             });
         } catch (error) {
@@ -317,7 +317,7 @@ function GeneratedProject() {
                                         cursor: isGeneratingBuilder ? "wait" : "pointer",
                                     }}
                                 >
-                                    {isGeneratingBuilder ? "Preparing editable page..." : "Edit in AI Builder"}
+                                    {isGeneratingBuilder ? "Preparing editable page..." : "Edit in Component Builder"}
                                 </button>
                             )}
                             <button

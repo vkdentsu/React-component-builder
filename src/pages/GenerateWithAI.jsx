@@ -41,7 +41,7 @@ export default function GenerateWithAI() {
 
   const openInBuilder = () => {
     if (!generatedDocument) return;
-    navigate("/ai-builder", {
+    navigate("/custom-builder", {
       state: { generatedBuilderDocument: generatedDocument },
     });
   };

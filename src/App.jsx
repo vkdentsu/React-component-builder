@@ -57,9 +57,18 @@ function App() {
       <AuthRedirector />
       <Routes>
         <Route path="/" element={<Home />} />
-        <Route path="/upload" element={<UploadDesign />} />
-        <Route path="/generate-ai" element={<GenerateWithAI />} />
-        <Route path="/processing" element={<Processing />} />
+        <Route
+          path="/upload"
+          element={<RequireAuth><UploadDesign /></RequireAuth>}
+        />
+        <Route
+          path="/generate-ai"
+          element={<RequireAuth><GenerateWithAI /></RequireAuth>}
+        />
+        <Route
+          path="/processing"
+          element={<RequireAuth><Processing /></RequireAuth>}
+        />
         <Route path="/generated" element={<GeneratedProject />} />
         <Route
           path="/custom-builder"
@@ -69,7 +78,14 @@ function App() {
             </RequireAuth>
           }
         />
-        <Route path="/ai-builder" element={<CustomBuilder aiBuilderMode />} />
+        <Route
+          path="/ai-builder"
+          element={
+            <RequireAuth>
+              <CustomBuilder />
+            </RequireAuth>
+          }
+        />
         <Route path="/preview" element={<Preview />} />
         <Route
           path="/themes"

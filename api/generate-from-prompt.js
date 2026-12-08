@@ -1,4 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
+import requireAuthenticatedUser from "./requireAuthenticatedUser.js";
 
 const ALLOWED_ELEMENT_TYPES = new Set([
     "button",
@@ -83,6 +84,8 @@ export default async function handler(req, res) {
     if (req.method !== "POST") {
         return res.status(405).json({ error: "Method not allowed." });
     }
+
+    if (!(await requireAuthenticatedUser(req, res))) return;
 
     const prompt = typeof req.body?.prompt === "string" ? req.body.prompt.trim() : "";
     if (!prompt) {

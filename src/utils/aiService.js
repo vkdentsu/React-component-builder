@@ -1,3 +1,5 @@
+import { clearAuthSession, getAuthToken, hasUnexpiredAuthToken } from "./auth";
+
 async function fileToBase64(file) {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -26,6 +28,25 @@ async function fileToBase64(file) {
     });
 }
 
+async function authenticatedAiFetch(path, options) {
+    const token = getAuthToken();
+    if (!token || !hasUnexpiredAuthToken()) {
+        clearAuthSession();
+        window.dispatchEvent(new Event("auth:unauthorized"));
+        throw new Error("Please sign in to use AI generation.");
+    }
+
+    const headers = new Headers(options.headers);
+    headers.set("Authorization", `Bearer ${token}`);
+
+    const response = await fetch(path, { ...options, headers });
+    if (response.status === 401) {
+        clearAuthSession();
+        window.dispatchEvent(new Event("auth:unauthorized"));
+    }
+    return response;
+}
+
 export async function convertDesignToJSX(
     pageName,
     desktopFile,
@@ -45,7 +66,7 @@ export async function convertDesignToJSX(
         }
         : null;
 
-    const response = await fetch("/api/generate", {
+    const response = await authenticatedAiFetch("/api/generate", {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
@@ -76,7 +97,7 @@ export async function convertDesignToJSX(
 }
 
 export async function generateBuilderFromPrompt(prompt) {
-    const response = await fetch("/api/generate-from-prompt", {
+    const response = await authenticatedAiFetch("/api/generate-from-prompt", {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
@@ -122,7 +143,7 @@ export async function generateBuilderFromDesign(pageName, desktopFile, mobileFil
         }
         : null;
 
-    const response = await fetch("/api/generate-from-prompt", {
+    const response = await authenticatedAiFetch("/api/generate-from-prompt", {
         method: "POST",
         headers: {
             "Content-Type": "application/json",

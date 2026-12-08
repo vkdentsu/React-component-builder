@@ -11,6 +11,9 @@ export default function Auth({ mode }) {
   const isResetPassword = mode === "reset-password";
   const location = useLocation();
   const navigate = useNavigate();
+  const returnToAuthState = location.state?.from
+    ? { from: location.state.from }
+    : undefined;
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState("error");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -196,7 +199,7 @@ export default function Auth({ mode }) {
             )}
 
             {mode === "login" && (
-              <Link className="auth-forgot-link" to="/forgot-password">
+              <Link className="auth-forgot-link" to="/forgot-password" state={returnToAuthState}>
                 Forgot password?
               </Link>
             )}
@@ -224,7 +227,10 @@ export default function Auth({ mode }) {
         {!isForgotPassword && !isResetPassword && (
           <p className="auth-switch">
             {isRegister ? "Already have an account?" : "New to Compify?"}{" "}
-            <Link to={isRegister ? "/login" : "/register"}>
+            <Link
+              to={isRegister ? "/login" : "/register"}
+              state={returnToAuthState}
+            >
               {isRegister ? "Sign in" : "Create an account"}
             </Link>
           </p>
@@ -232,7 +238,7 @@ export default function Auth({ mode }) {
 
         {(isForgotPassword || isResetPassword) && !resetComplete && (
           <p className="auth-switch">
-            <Link to="/login">Back to sign in</Link>
+            <Link to="/login" state={returnToAuthState}>Back to sign in</Link>
             {isResetPassword && <> | <Link to="/forgot-password">Request a new link</Link></>}
           </p>
         )}

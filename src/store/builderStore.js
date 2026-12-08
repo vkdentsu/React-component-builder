@@ -1592,22 +1592,7 @@ const useBuilderStore = create(
         const syncedDocs = documents.map((document) =>
           document.id === activeDocId ? { ...document, rows } : document
         );
-
-        if (!input) {
-          const previousAiDocument = [...syncedDocs].reverse().find((document) => document.source === 'ai');
-          if (previousAiDocument) {
-            set({
-              builderMode: 'component',
-              activeDbPageId: null,
-              activeDocId: previousAiDocument.id,
-              rows: previousAiDocument.rows,
-              selectedId: null,
-              selectedType: null,
-              _history: { past: [], future: [] },
-            });
-            return previousAiDocument;
-          }
-        }
+        const themeId = get().activeTheme?.id || BUILT_IN_PRESET_THEMES[0].id;
 
         let name = 'AI Generated Page';
         let aiRows = [];
@@ -1628,6 +1613,11 @@ const useBuilderStore = create(
           aiRows = migrateRows(sanitizeRows(rawRows));
         }
 
+        const slug = name
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '') || 'ai-generated-page';
         const aiDocument = {
           id: nanoid(),
           name,
@@ -1635,8 +1625,9 @@ const useBuilderStore = create(
           source: 'ai',
         };
         set({
-          builderMode: 'component',
+          builderMode: 'page',
           activeDbPageId: null,
+          pageMeta: { name, slug, themeId, status: 'DRAFT' },
           documents: [...syncedDocs, aiDocument],
           activeDocId: aiDocument.id,
           rows: aiDocument.rows,
@@ -1664,9 +1655,15 @@ const useBuilderStore = create(
       },
 
       renameDocument: (docId, name) => {
-        set((s) => ({
-          documents: s.documents.map((d) => (d.id === docId ? { ...d, name } : d)),
-        }));
+        set((s) => {
+          const document = s.documents.find((item) => item.id === docId);
+          return {
+            documents: s.documents.map((item) => (item.id === docId ? { ...item, name } : item)),
+            ...(docId === s.activeDocId && document?.source === 'ai'
+              ? { pageMeta: { ...s.pageMeta, name } }
+              : {}),
+          };
+        });
       },
 
       deleteDocument: (docId) => {

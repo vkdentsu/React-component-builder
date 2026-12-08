@@ -77,7 +77,7 @@ async function savePublishingResult(documentId, publishingResult) {
   return result.data;
 }
 
-export default function CustomBuilder({ aiBuilderMode = false }) {
+export default function CustomBuilder() {
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -98,7 +98,7 @@ export default function CustomBuilder({ aiBuilderMode = false }) {
   const [integrationConnections, setIntegrationConnections] = useState({ vercel: null });
   const [isDeploying, setIsDeploying] = useState(false);
   const loadedPublishingResultsRef = useRef(new Set());
-  const aiBuilderInitializedRef = useRef(false);
+  const initializedGeneratedLocationRef = useRef(null);
   const showToast = useCallback((message, type = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3500);
@@ -144,10 +144,11 @@ export default function CustomBuilder({ aiBuilderMode = false }) {
     isThemeModalOpen,
     closeThemeModal,
   } = useBuilderStore();
-  const isGuestMode = aiBuilderMode || !hasUnexpiredAuthToken();
-  const isComponentMode = !pageIdFromUrl && (aiBuilderMode || builderMode === 'component');
+  const isGuestMode = !hasUnexpiredAuthToken();
+  const isComponentMode = !pageIdFromUrl && builderMode === 'component';
   const loadedPageIdRef = useRef(null);
   const activeDocument = documents.find((document) => document.id === activeDocId);
+  const canSaveAsComponent = isComponentMode || activeDocument?.source === 'ai';
   const savedPublishingResults = publishingResults?.[activeDocId];
   const deployment = savedPublishingResults?.deployment
     && typeof savedPublishingResults.deployment.projectId === 'string'
@@ -157,18 +158,16 @@ export default function CustomBuilder({ aiBuilderMode = false }) {
     : null;
 
   useEffect(() => {
-    if (!aiBuilderMode || aiBuilderInitializedRef.current) return;
-
-    aiBuilderInitializedRef.current = true;
     const generatedDocument = location.state?.generatedBuilderDocument;
+    if (!generatedDocument || initializedGeneratedLocationRef.current === location.key) return;
+
+    initializedGeneratedLocationRef.current = location.key;
     try {
-      openAiBuilderDocument(generatedDocument || null);
-      if (generatedDocument) {
-        navigate(`${location.pathname}${location.search}${location.hash}`, {
-          replace: true,
-          state: null,
-        });
-      }
+      openAiBuilderDocument(generatedDocument);
+      navigate(`${location.pathname}${location.search}${location.hash}`, {
+        replace: true,
+        state: null,
+      });
     } catch (error) {
       console.error('Could not open the generated page in the builder:', error);
       navigate('/generate-ai', {
@@ -176,10 +175,10 @@ export default function CustomBuilder({ aiBuilderMode = false }) {
         state: { builderImportError: error.message || 'Could not open the generated page in the builder.' },
       });
     }
-  }, [aiBuilderMode, location, navigate, openAiBuilderDocument]);
+  }, [location, navigate, openAiBuilderDocument]);
 
   useEffect(() => {
-    if (aiBuilderMode || isGuestMode || isComponentMode) return undefined;
+    if (isGuestMode || isComponentMode) return undefined;
     let cancelled = false;
     authenticatedFetch('/api/integrations/connections')
       .then(async (response) => {
@@ -193,10 +192,10 @@ export default function CustomBuilder({ aiBuilderMode = false }) {
     return () => {
       cancelled = true;
     };
-  }, [aiBuilderMode, isComponentMode, isGuestMode, showToast]);
+  }, [isComponentMode, isGuestMode, showToast]);
 
   useEffect(() => {
-    if (aiBuilderMode || isGuestMode || !activeDocId || loadedPublishingResultsRef.current.has(activeDocId)) return undefined;
+    if (isGuestMode || !activeDocId || loadedPublishingResultsRef.current.has(activeDocId)) return undefined;
     loadedPublishingResultsRef.current.add(activeDocId);
     let cancelled = false;
     authenticatedFetch(`/api/integrations/publishing-results/${encodeURIComponent(activeDocId)}`)
@@ -231,7 +230,7 @@ export default function CustomBuilder({ aiBuilderMode = false }) {
     return () => {
       cancelled = true;
     };
-  }, [activeDocId, aiBuilderMode, isGuestMode, savedPublishingResults, setPublishingResults, showToast]);
+  }, [activeDocId, isGuestMode, savedPublishingResults, setPublishingResults, showToast]);
 
   const handleDeployToVercel = async () => {
     if (!integrationConnections.vercel) {
@@ -658,8 +657,8 @@ export default function CustomBuilder({ aiBuilderMode = false }) {
   };
 
   useEffect(() => {
-    if (!aiBuilderMode && !isGuestMode) fetchThemes();
-  }, [aiBuilderMode, fetchThemes, isGuestMode]);
+    if (!isGuestMode) fetchThemes();
+  }, [fetchThemes, isGuestMode]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
@@ -922,14 +921,6 @@ export default function CustomBuilder({ aiBuilderMode = false }) {
     return null;
   };
 
-  if (aiBuilderMode && activeDocument?.source !== 'ai') {
-    return (
-      <div className="flex h-screen items-center justify-center bg-gray-50 text-sm text-gray-500">
-        Preparing your AI-generated canvas…
-      </div>
-    );
-  }
-
   return (
     <DndContext
       sensors={sensors}
@@ -939,8 +930,7 @@ export default function CustomBuilder({ aiBuilderMode = false }) {
     >
       <div className="flex flex-col h-screen overflow-hidden bg-gray-50" style={{ fontFamily: globalFont, }}>
         <Toolbar
-          guestMode={aiBuilderMode}
-          aiBuilderMode={aiBuilderMode}
+          guestMode={isGuestMode}
           onExport={() => setExportOpen(true)}
           onExportJson={() => setExportJsonOpen(true)}
           onImportJson={() => setImportJsonOpen(true)}
@@ -970,12 +960,12 @@ export default function CustomBuilder({ aiBuilderMode = false }) {
         <div className="flex flex-1 min-h-0">
           <Sidebar
             guestMode={isGuestMode}
-            onSaveComponent={isComponentMode ? () => {
+            onSaveComponent={!isGuestMode && canSaveAsComponent ? () => {
               const activeDocument = documents.find((document) => document.id === activeDocId);
               setComponentName(activeDocument?.name || 'My Component');
               setSaveComponentOpen(true);
             } : undefined}
-            isSavingComponent={isComponentMode && isSavingComponent}
+            isSavingComponent={!isGuestMode && canSaveAsComponent && isSavingComponent}
           />
           <Canvas />
           <PropsPanel guestMode={isGuestMode} />
