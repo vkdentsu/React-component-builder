@@ -1740,7 +1740,6 @@ export default function PropsPanel() {
             <ElPanel
               el={selectedEl}
               update={(patch) => updateElement(selectedEl.id, patch)}
-              guestMode={guestMode}
             />
             <ResponsiveSection el={selectedEl} update={(patch) => updateElement(selectedEl.id, patch)} />
           </>
