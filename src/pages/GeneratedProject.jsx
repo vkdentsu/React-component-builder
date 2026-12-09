@@ -3,7 +3,6 @@ import { useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import { authenticatedFetch } from "../utils/api";
 import { ensureUserTheme } from "../utils/ensureUserTheme";
 import BrandLogo from "../components/BrandLogo";
-import { generateBuilderFromDesign } from "../utils/aiService";
 import { makeElement, makeRow } from "../store/builderStore";
 import { createGeneratedJsxPreviewDocument } from "../utils/generatedJsxPreview";
 
@@ -38,39 +37,11 @@ function GeneratedProject() {
     const [savedPageId, setSavedPageId] = useState(pageIdFromUrl);
     const [saveMessage, setSaveMessage] = useState("");
     const [saveError, setSaveError] = useState("");
-    const [isGeneratingBuilder, setIsGeneratingBuilder] = useState(false);
-    const [builderGenerationError, setBuilderGenerationError] = useState("");
-
     const [jsxContent, setJsxContent] = useState(
         location.state?.generatedJSX || "",
     );
-    const desktopFile = location.state?.desktopFile;
-    const mobileFile = location.state?.mobileFile;
     const isLoadingPage = Boolean(pageIdFromUrl && loadedPageId !== pageIdFromUrl);
     const pageLoadFailed = Boolean(pageIdFromUrl && failedPageId === pageIdFromUrl);
-
-    const handleEditInBuilder = async () => {
-        if (!desktopFile || isGeneratingBuilder) return;
-
-        setIsGeneratingBuilder(true);
-        setBuilderGenerationError("");
-        try {
-            const generatedBuilderDocument = await generateBuilderFromDesign(
-                pageName,
-                desktopFile,
-                mobileFile,
-            );
-            navigate("/custom-builder", {
-                state: { generatedBuilderDocument },
-            });
-        } catch (error) {
-            setBuilderGenerationError(
-                error.message || "Could not create an editable page from this design.",
-            );
-        } finally {
-            setIsGeneratingBuilder(false);
-        }
-    };
 
     useEffect(() => {
         if (!pageIdFromUrl) return undefined;
@@ -357,25 +328,6 @@ function GeneratedProject() {
                             >
                                 Download JSX
                             </button>
-                            {desktopFile && (
-                                <button
-                                    type="button"
-                                    onClick={handleEditInBuilder}
-                                    disabled={isGeneratingBuilder}
-                                    style={{
-                                        ...buttonStyle,
-                                        backgroundColor: "#0f766e",
-                                        color: "#fff",
-                                        fontSize: "16px",
-                                        height: "38px",
-                                        maxWidth: "240px",
-                                        opacity: isGeneratingBuilder ? 0.7 : 1,
-                                        cursor: isGeneratingBuilder ? "wait" : "pointer",
-                                    }}
-                                >
-                                    {isGeneratingBuilder ? "Preparing editable page..." : "Edit in Component Builder"}
-                                </button>
-                            )}
                             <button
                                 onClick={handleSave}
                                 disabled={isSaving || pageLoadFailed || (Boolean(pageIdFromUrl) && isLoadingPage)}
@@ -437,11 +389,6 @@ function GeneratedProject() {
                                 </button>
                             )}
                         </div>
-                        {builderGenerationError && (
-                            <p role="alert" style={{ color: "#dc2626", margin: "12px 0 0 2px" }}>
-                                {builderGenerationError}
-                            </p>
-                        )}
                     </div>
                     {(componentSaveMessage || componentSaveError) && (
                         <p
