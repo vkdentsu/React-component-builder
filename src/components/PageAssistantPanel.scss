@@ -1,0 +1,55 @@
+.ai-assistant-backdrop {
+  animation: ai-assistant-fade-in 220ms ease-out both;
+}
+
+.ai-assistant-panel {
+  animation: ai-assistant-slide-in 260ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.ai-assistant-shell {
+  width: min(420px, calc(100vw - 1.5rem));
+  height: min(70vh, 620px);
+}
+
+.ai-assistant-closing {
+  animation: ai-assistant-fade-out 220ms ease-in both;
+}
+
+.ai-assistant-closing .ai-assistant-panel {
+  animation: ai-assistant-slide-out 220ms ease-in both;
+}
+
+@keyframes ai-assistant-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes ai-assistant-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes ai-assistant-slide-in {
+  from { opacity: 0.7; transform: translateX(24px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes ai-assistant-slide-out {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0.7; transform: translateX(24px); }
+}
+
+@media (max-width: 640px) {
+  .ai-assistant-shell {
+    height: min(62vh, 520px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-assistant-backdrop,
+  .ai-assistant-panel,
+  .ai-assistant-closing,
+  .ai-assistant-closing .ai-assistant-panel {
+    animation: none;
+  }
+}

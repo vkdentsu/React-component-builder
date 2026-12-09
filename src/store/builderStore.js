@@ -635,6 +635,25 @@ function collectRowTreeIds(rows, ids) {
 }
 
 const HISTORY_LIMIT = 50;
+const AI_EDITABLE_FIELDS = new Set([
+  'alt',
+  'align',
+  'bg',
+  'brand',
+  'color',
+  'copyright',
+  'ctaBg',
+  'ctaColor',
+  'ctaLabel',
+  'label',
+  'links',
+  'rounded',
+  'subtitle',
+  'subtitleColor',
+  'textAlign',
+  'title',
+  'titleColor',
+]);
 const customFontsStorageKey = () =>
   `component-builder-custom-fonts:${getAuthUserId() || 'anonymous'}`;
 
@@ -1402,6 +1421,58 @@ const useBuilderStore = create(
         }));
       },
 
+      applyElementPatches: (patches) => {
+        if (!Array.isArray(patches) || patches.length === 0 || patches.length > 8) {
+          throw new Error('Select between 1 and 8 AI changes to apply.');
+        }
+
+        const currentRows = get().rows;
+        const patchKeys = new Set();
+        for (const patch of patches) {
+          const key = `${patch?.elementId}:${patch?.field}`;
+          const element = findElementById(currentRows, patch?.elementId);
+          if (
+            !patch ||
+            typeof patch.elementId !== 'string' ||
+            !element ||
+            !AI_EDITABLE_FIELDS.has(patch?.field) ||
+            typeof patch.before !== 'string' ||
+            typeof patch.after !== 'string' ||
+            patch.after.length > 500 ||
+            !patch.after.trim() ||
+            patch.after === patch.before ||
+            element[patch.field] !== patch.before ||
+            patchKeys.has(key)
+          ) {
+            throw new Error('The page changed after this review. Run the review again before applying suggestions.');
+          }
+          patchKeys.add(key);
+        }
+
+        let nextRows = currentRows;
+        for (const patch of patches) {
+          const location = findLocation(nextRows, patch.elementId);
+          if (!location) {
+            throw new Error('A suggested page element no longer exists. Run the review again.');
+          }
+          nextRows = updateRowsAtLocation(nextRows, location.hops, (localRows) =>
+            localRows.map((row) => row.id !== location.rowId ? row : {
+              ...row,
+              cols: row.cols.map((column) => column.id !== location.colId ? column : {
+                ...column,
+                elements: column.elements.map((element) => element.id === patch.elementId
+                  ? { ...element, [patch.field]: patch.after }
+                  : element),
+              }),
+            })
+          );
+        }
+
+        get()._pushHistory();
+        set({ rows: nextRows, selectedId: null, selectedType: null });
+        return patches.length;
+      },
+
       updateRadioSelection: (id, checked) =>
         set((state) => {
           const rows = structuredClone(state.rows);
@@ -1597,7 +1668,7 @@ const useBuilderStore = create(
         });
       },
 
-      openAiBuilderDocument: (input) => {
+      openAiBuilderDocument: (input, sourcePrompt = '') => {
         const { documents, rows, activeDocId } = get();
         const syncedDocs = documents.map((document) =>
           document.id === activeDocId ? { ...document, rows } : document
@@ -1633,6 +1704,7 @@ const useBuilderStore = create(
           name,
           rows: aiRows,
           source: 'ai',
+          sourcePrompt: typeof sourcePrompt === 'string' ? sourcePrompt.slice(0, 4000) : '',
         };
         set({
           builderMode: 'page',

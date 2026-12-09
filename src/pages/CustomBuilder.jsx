@@ -11,7 +11,7 @@ import {
   rectIntersection,
 } from '@dnd-kit/core';
 
-import { CheckCircle2, AlertCircle, X, FileText } from 'lucide-react';
+import { CheckCircle2, AlertCircle, X, FileText, Sparkles } from 'lucide-react';
 import useBuilderStore, { makeElement } from '../store/builderStore';
 import { DRAG_TYPES } from '../utils/palette';
 import {
@@ -29,6 +29,8 @@ import ImportJsonModal from '../components/ImportJsonModal';
 import PreviewModal from '../components/PreviewModal';
 import ThemeModal from '../components/ThemeModal';
 import ElementPreview from '../components/ElementPreview';
+import PageReviewPanel from '../components/PageReviewPanel';
+import PageAssistantPanel from '../components/PageAssistantPanel';
 import { loadGoogleFont } from "../utils/loadGoogleFont";
 import { authenticatedFetch } from '../utils/api';
 import { ensureUserTheme } from '../utils/ensureUserTheme';
@@ -87,6 +89,10 @@ export default function CustomBuilder() {
   const [exportJsonOpen, setExportJsonOpen] = useState(false);
   const [importJsonOpen, setImportJsonOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [pageReviewOpen, setPageReviewOpen] = useState(false);
+  const [pageReviewSession, setPageReviewSession] = useState(0);
+  const [aiAssistantOpen, setAiAssistantOpen] = useState(() => Boolean(location.state?.aiCreationPrompt));
+  const [aiAssistantSession, setAiAssistantSession] = useState(0);
   const [pageSettingsOpen, setPageSettingsOpen] = useState(false);
   const [activeDrag, setActiveDrag] = useState(null);
   // Saving & Toast states
@@ -150,6 +156,13 @@ export default function CustomBuilder() {
   const loadedPageIdRef = useRef(null);
   const activeDocument = documents.find((document) => document.id === activeDocId);
   const canSaveAsComponent = isComponentMode || activeDocument?.source === 'ai';
+  const canUseAiAssistant = !isGuestMode
+    && !isComponentMode
+    && (Boolean(activeDbPageId) || activeDocument?.source === 'ai');
+  const openAiAssistant = () => {
+    setAiAssistantSession((session) => session + 1);
+    setAiAssistantOpen(true);
+  };
   const savedPublishingResults = publishingResults?.[activeDocId];
   const deployment = savedPublishingResults?.deployment
     && typeof savedPublishingResults.deployment.projectId === 'string'
@@ -164,7 +177,7 @@ export default function CustomBuilder() {
 
     initializedGeneratedLocationRef.current = location.key;
     try {
-      openAiBuilderDocument(generatedDocument);
+      openAiBuilderDocument(generatedDocument, location.state?.aiCreationPrompt || '');
       navigate(`${location.pathname}${location.search}${location.hash}`, {
         replace: true,
         state: null,
@@ -1010,11 +1023,53 @@ export default function CustomBuilder() {
         onClose={() => setPreviewOpen(false)}
         onSaveAsPage={isComponentMode ? handleSaveAsPage : undefined}
       />
+      {canUseAiAssistant && (
+        <button
+          type="button"
+          onClick={openAiAssistant}
+          aria-label="Ask AI about this page"
+          aria-expanded={aiAssistantOpen}
+          className={`fixed bottom-6 right-6 z-[60] inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-violet-600 via-indigo-600 to-fuchsia-600 px-5 py-3.5 text-sm font-semibold text-white shadow-xl shadow-violet-900/20 transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-2xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-violet-300 ${
+            aiAssistantOpen ? 'pointer-events-none translate-y-2 scale-90 opacity-0' : 'translate-y-0 scale-100 opacity-100'
+          }`}
+        >
+          <Sparkles size={18} />
+          Ask AI
+        </button>
+      )}
+      <PageReviewPanel
+        key={`${activeDbPageId || 'page'}-${pageReviewSession}`}
+        open={pageReviewOpen}
+        onClose={() => setPageReviewOpen(false)}
+        page={{
+          pageName: pageMeta?.name,
+          rows,
+          globalFont,
+          theme: activeTheme,
+        }}
+      />
+      <PageAssistantPanel
+        key={`${activeDocId || 'page'}-${aiAssistantSession}`}
+        open={aiAssistantOpen}
+        onClose={() => setAiAssistantOpen(false)}
+        onReviewPage={() => {
+          setAiAssistantOpen(false);
+          setPageReviewSession((session) => session + 1);
+          setPageReviewOpen(true);
+        }}
+        page={{
+          pageName: pageMeta?.name,
+          rows,
+          globalFont,
+          theme: activeTheme,
+          sourcePrompt: activeDocument?.sourcePrompt || '',
+        }}
+      />
 
       {/* Floating Toast Notification */}
       {toast && (
         <div
-          className={`fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-3 rounded-xl shadow-2xl text-xs font-semibold text-white animate-in fade-in slide-in-from-bottom-3 ${toast.type === 'error' ? 'bg-rose-600' : 'bg-emerald-600'
+          className={`fixed ${canUseAiAssistant ? 'bottom-24' : 'bottom-6'} right-6 z-50 flex items-center gap-2 px-4 py-3 rounded-xl shadow-2xl text-xs font-semibold text-white animate-in fade-in slide-in-from-bottom-3 ${toast.type === 'error' ? 'bg-rose-600' : 'bg-emerald-600'
             }`}
         >
           {toast.type === 'error' ? <AlertCircle size={16} /> : <CheckCircle2 size={16} />}

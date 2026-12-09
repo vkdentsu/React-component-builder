@@ -1,0 +1,33 @@
+.page-review-shell {
+  width: min(420px, calc(100vw - 1.5rem));
+  height: min(70vh, 620px);
+  animation: page-review-slide-in 260ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.page-review-shell-closing {
+  animation: page-review-slide-out 220ms ease-in both;
+  pointer-events: none;
+}
+
+@keyframes page-review-slide-in {
+  from { opacity: 0.7; transform: translateX(24px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes page-review-slide-out {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0.7; transform: translateX(24px); }
+}
+
+@media (max-width: 640px) {
+  .page-review-shell {
+    height: min(62vh, 520px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-review-shell,
+  .page-review-shell-closing {
+    animation: none;
+  }
+}

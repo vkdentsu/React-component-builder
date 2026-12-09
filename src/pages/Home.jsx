@@ -1,4 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
+import { Sparkles } from "lucide-react";
 import "./Home.scss";
 import BrandLogo from "../components/BrandLogo";
 import HomeAnimation from "../components/DesignAnimation";
@@ -61,6 +62,7 @@ export default function Home() {
               className="btn btn-green"
               onClick={() => navigate("/generate-ai")}
             >
+              <Sparkles size={18} aria-hidden="true" />
               Generate with AI
             </button>
             <button
