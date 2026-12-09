@@ -37,7 +37,6 @@ function GeneratedProject() {
     const [savedPageId, setSavedPageId] = useState(pageIdFromUrl);
     const [saveMessage, setSaveMessage] = useState("");
     const [saveError, setSaveError] = useState("");
-
     const [jsxContent, setJsxContent] = useState(
         location.state?.generatedJSX || "",
     );

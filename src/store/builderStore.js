@@ -561,8 +561,34 @@ const responsiveTypographyFields = {
 
 const migrateResponsiveTypography = (element) => {
   const fields = responsiveTypographyFields[element.type];
-  if (!fields) return element;
-  const next = { ...element };
+  let next = element;
+  if (
+    (element.type === 'navbar' || element.type === 'footer')
+    && Array.isArray(next.links)
+  ) {
+    next = { ...element };
+    const links = next.links
+      .map((link) => typeof link === 'string'
+        ? { label: link }
+        : link && typeof link === 'object'
+          ? link
+          : null)
+      .filter((link) => typeof (link?.label || link?.name || link?.title) === 'string');
+    const linkUrls = {
+      ...(next.linkUrls && typeof next.linkUrls === 'object' ? next.linkUrls : {}),
+    };
+
+    links.forEach((link) => {
+      const label = link.label || link.name || link.title;
+      const href = link.url || link.href;
+      if (typeof href === 'string') linkUrls[label] = href;
+    });
+
+    next.links = links.map((link) => link.label || link.name || link.title).join(', ');
+    next.linkUrls = linkUrls;
+  }
+  if (!fields) return next;
+  next = { ...next };
   if (element.type === 'alert' && next.fontSize && !next.titleFontSize) {
     next.titleFontSize = next.fontSize;
     next.titleFontWeight = next.fontWeight;
@@ -609,6 +635,25 @@ function collectRowTreeIds(rows, ids) {
 }
 
 const HISTORY_LIMIT = 50;
+const AI_EDITABLE_FIELDS = new Set([
+  'alt',
+  'align',
+  'bg',
+  'brand',
+  'color',
+  'copyright',
+  'ctaBg',
+  'ctaColor',
+  'ctaLabel',
+  'label',
+  'links',
+  'rounded',
+  'subtitle',
+  'subtitleColor',
+  'textAlign',
+  'title',
+  'titleColor',
+]);
 const customFontsStorageKey = () =>
   `component-builder-custom-fonts:${getAuthUserId() || 'anonymous'}`;
 
@@ -1376,6 +1421,58 @@ const useBuilderStore = create(
         }));
       },
 
+      applyElementPatches: (patches) => {
+        if (!Array.isArray(patches) || patches.length === 0 || patches.length > 8) {
+          throw new Error('Select between 1 and 8 AI changes to apply.');
+        }
+
+        const currentRows = get().rows;
+        const patchKeys = new Set();
+        for (const patch of patches) {
+          const key = `${patch?.elementId}:${patch?.field}`;
+          const element = findElementById(currentRows, patch?.elementId);
+          if (
+            !patch ||
+            typeof patch.elementId !== 'string' ||
+            !element ||
+            !AI_EDITABLE_FIELDS.has(patch?.field) ||
+            typeof patch.before !== 'string' ||
+            typeof patch.after !== 'string' ||
+            patch.after.length > 500 ||
+            !patch.after.trim() ||
+            patch.after === patch.before ||
+            element[patch.field] !== patch.before ||
+            patchKeys.has(key)
+          ) {
+            throw new Error('The page changed after this review. Run the review again before applying suggestions.');
+          }
+          patchKeys.add(key);
+        }
+
+        let nextRows = currentRows;
+        for (const patch of patches) {
+          const location = findLocation(nextRows, patch.elementId);
+          if (!location) {
+            throw new Error('A suggested page element no longer exists. Run the review again.');
+          }
+          nextRows = updateRowsAtLocation(nextRows, location.hops, (localRows) =>
+            localRows.map((row) => row.id !== location.rowId ? row : {
+              ...row,
+              cols: row.cols.map((column) => column.id !== location.colId ? column : {
+                ...column,
+                elements: column.elements.map((element) => element.id === patch.elementId
+                  ? { ...element, [patch.field]: patch.after }
+                  : element),
+              }),
+            })
+          );
+        }
+
+        get()._pushHistory();
+        set({ rows: nextRows, selectedId: null, selectedType: null });
+        return patches.length;
+      },
+
       updateRadioSelection: (id, checked) =>
         set((state) => {
           const rows = structuredClone(state.rows);
@@ -1571,6 +1668,58 @@ const useBuilderStore = create(
         });
       },
 
+      openAiBuilderDocument: (input, sourcePrompt = '') => {
+        const { documents, rows, activeDocId } = get();
+        const syncedDocs = documents.map((document) =>
+          document.id === activeDocId ? { ...document, rows } : document
+        );
+        const themeId = get().activeTheme?.id || BUILT_IN_PRESET_THEMES[0].id;
+
+        let name = 'AI Generated Page';
+        let aiRows = [];
+        if (input) {
+          const validation = validateImportJson(input);
+          if (!validation.isValid) {
+            throw new Error(validation.error || 'Invalid AI-generated page layout.');
+          }
+
+          const data = validation.data;
+          const rawRows = Array.isArray(data.rows) ? data.rows : Array.isArray(data) ? data : [];
+          if (!rawRows.length) {
+            throw new Error('The AI-generated page does not contain any rows.');
+          }
+          name = typeof data.name === 'string' && data.name.trim()
+            ? data.name.trim()
+            : name;
+          aiRows = migrateRows(sanitizeRows(rawRows));
+        }
+
+        const slug = name
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '') || 'ai-generated-page';
+        const aiDocument = {
+          id: nanoid(),
+          name,
+          rows: aiRows,
+          source: 'ai',
+          sourcePrompt: typeof sourcePrompt === 'string' ? sourcePrompt.slice(0, 4000) : '',
+        };
+        set({
+          builderMode: 'page',
+          activeDbPageId: null,
+          pageMeta: { name, slug, themeId, status: 'DRAFT' },
+          documents: [...syncedDocs, aiDocument],
+          activeDocId: aiDocument.id,
+          rows: aiDocument.rows,
+          selectedId: null,
+          selectedType: null,
+          _history: { past: [], future: [] },
+        });
+        return aiDocument;
+      },
+
       switchDocument: (docId) => {
         const { documents, rows, activeDocId } = get();
         if (docId === activeDocId) return;
@@ -1588,9 +1737,15 @@ const useBuilderStore = create(
       },
 
       renameDocument: (docId, name) => {
-        set((s) => ({
-          documents: s.documents.map((d) => (d.id === docId ? { ...d, name } : d)),
-        }));
+        set((s) => {
+          const document = s.documents.find((item) => item.id === docId);
+          return {
+            documents: s.documents.map((item) => (item.id === docId ? { ...item, name } : item)),
+            ...(docId === s.activeDocId && document?.source === 'ai'
+              ? { pageMeta: { ...s.pageMeta, name } }
+              : {}),
+          };
+        });
       },
 
       deleteDocument: (docId) => {

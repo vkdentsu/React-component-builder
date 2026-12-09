@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import {
   DndContext,
@@ -11,7 +11,7 @@ import {
   rectIntersection,
 } from '@dnd-kit/core';
 
-import { CheckCircle2, AlertCircle, X, FileText } from 'lucide-react';
+import { CheckCircle2, AlertCircle, X, FileText, Sparkles } from 'lucide-react';
 import useBuilderStore, { makeElement } from '../store/builderStore';
 import { DRAG_TYPES } from '../utils/palette';
 import {
@@ -29,11 +29,14 @@ import ImportJsonModal from '../components/ImportJsonModal';
 import PreviewModal from '../components/PreviewModal';
 import ThemeModal from '../components/ThemeModal';
 import ElementPreview from '../components/ElementPreview';
+import PageReviewPanel from '../components/PageReviewPanel';
+import PageAssistantPanel from '../components/PageAssistantPanel';
 import { loadGoogleFont } from "../utils/loadGoogleFont";
 import { authenticatedFetch } from '../utils/api';
 import { ensureUserTheme } from '../utils/ensureUserTheme';
 import { generateJSX } from '../utils/codeGen';
 import { deployProjectToVercel } from '../utils/projectDeployment';
+import { hasUnexpiredAuthToken } from '../utils/auth';
 import { tokensToCssRules, tokensToCssString } from '../utils/themeDefaults';
 
 function isHttpsUrl(value) {
@@ -78,12 +81,18 @@ async function savePublishingResult(documentId, publishingResult) {
 }
 
 export default function CustomBuilder() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const pageIdFromUrl = searchParams.get('pageId');
   const [exportOpen, setExportOpen] = useState(false);
   const [exportJsonOpen, setExportJsonOpen] = useState(false);
   const [importJsonOpen, setImportJsonOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [pageReviewOpen, setPageReviewOpen] = useState(false);
+  const [pageReviewSession, setPageReviewSession] = useState(0);
+  const [aiAssistantOpen, setAiAssistantOpen] = useState(() => Boolean(location.state?.aiCreationPrompt));
+  const [aiAssistantSession, setAiAssistantSession] = useState(0);
   const [pageSettingsOpen, setPageSettingsOpen] = useState(false);
   const [activeDrag, setActiveDrag] = useState(null);
   // Saving & Toast states
@@ -96,6 +105,7 @@ export default function CustomBuilder() {
   const [integrationConnections, setIntegrationConnections] = useState({ vercel: null });
   const [isDeploying, setIsDeploying] = useState(false);
   const loadedPublishingResultsRef = useRef(new Set());
+  const initializedGeneratedLocationRef = useRef(null);
   const showToast = useCallback((message, type = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3500);
@@ -132,6 +142,7 @@ export default function CustomBuilder() {
     setActiveDbPageId,
     loadPageFromDb,
     initNewDbPage,
+    openAiBuilderDocument,
     markComponentSaved,
     fetchThemes,
     activeTheme,
@@ -140,9 +151,18 @@ export default function CustomBuilder() {
     isThemeModalOpen,
     closeThemeModal,
   } = useBuilderStore();
+  const isGuestMode = !hasUnexpiredAuthToken();
   const isComponentMode = !pageIdFromUrl && builderMode === 'component';
   const loadedPageIdRef = useRef(null);
   const activeDocument = documents.find((document) => document.id === activeDocId);
+  const canSaveAsComponent = isComponentMode || activeDocument?.source === 'ai';
+  const canUseAiAssistant = !isGuestMode
+    && !isComponentMode
+    && (Boolean(activeDbPageId) || activeDocument?.source === 'ai');
+  const openAiAssistant = () => {
+    setAiAssistantSession((session) => session + 1);
+    setAiAssistantOpen(true);
+  };
   const savedPublishingResults = publishingResults?.[activeDocId];
   const deployment = savedPublishingResults?.deployment
     && typeof savedPublishingResults.deployment.projectId === 'string'
@@ -152,7 +172,27 @@ export default function CustomBuilder() {
     : null;
 
   useEffect(() => {
-    if (isComponentMode) return undefined;
+    const generatedDocument = location.state?.generatedBuilderDocument;
+    if (!generatedDocument || initializedGeneratedLocationRef.current === location.key) return;
+
+    initializedGeneratedLocationRef.current = location.key;
+    try {
+      openAiBuilderDocument(generatedDocument, location.state?.aiCreationPrompt || '');
+      navigate(`${location.pathname}${location.search}${location.hash}`, {
+        replace: true,
+        state: null,
+      });
+    } catch (error) {
+      console.error('Could not open the generated page in the builder:', error);
+      navigate('/generate-ai', {
+        replace: true,
+        state: { builderImportError: error.message || 'Could not open the generated page in the builder.' },
+      });
+    }
+  }, [location, navigate, openAiBuilderDocument]);
+
+  useEffect(() => {
+    if (isGuestMode || isComponentMode) return undefined;
     let cancelled = false;
     authenticatedFetch('/api/integrations/connections')
       .then(async (response) => {
@@ -166,10 +206,10 @@ export default function CustomBuilder() {
     return () => {
       cancelled = true;
     };
-  }, [isComponentMode, showToast]);
+  }, [isComponentMode, isGuestMode, showToast]);
 
   useEffect(() => {
-    if (!activeDocId || loadedPublishingResultsRef.current.has(activeDocId)) return undefined;
+    if (isGuestMode || !activeDocId || loadedPublishingResultsRef.current.has(activeDocId)) return undefined;
     loadedPublishingResultsRef.current.add(activeDocId);
     let cancelled = false;
     authenticatedFetch(`/api/integrations/publishing-results/${encodeURIComponent(activeDocId)}`)
@@ -204,7 +244,7 @@ export default function CustomBuilder() {
     return () => {
       cancelled = true;
     };
-  }, [activeDocId, savedPublishingResults, setPublishingResults, showToast]);
+  }, [activeDocId, isGuestMode, savedPublishingResults, setPublishingResults, showToast]);
 
   const handleDeployToVercel = async () => {
     if (!integrationConnections.vercel) {
@@ -652,8 +692,8 @@ export default function CustomBuilder() {
   };
 
   useEffect(() => {
-    fetchThemes();
-  }, [fetchThemes]);
+    if (!isGuestMode) fetchThemes();
+  }, [fetchThemes, isGuestMode]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
@@ -925,6 +965,7 @@ export default function CustomBuilder() {
     >
       <div className="flex flex-col h-screen overflow-hidden bg-gray-50" style={{ fontFamily: globalFont, }}>
         <Toolbar
+          guestMode={isGuestMode}
           onExport={() => setExportOpen(true)}
           onExportJson={() => setExportJsonOpen(true)}
           onImportJson={() => setImportJsonOpen(true)}
@@ -953,15 +994,16 @@ export default function CustomBuilder() {
         )}
         <div className="flex flex-1 min-h-0">
           <Sidebar
-            onSaveComponent={isComponentMode ? () => {
+            guestMode={isGuestMode}
+            onSaveComponent={!isGuestMode && canSaveAsComponent ? () => {
               const activeDocument = documents.find((document) => document.id === activeDocId);
               setComponentName(activeDocument?.name || 'My Component');
               setSaveComponentOpen(true);
             } : undefined}
-            isSavingComponent={isComponentMode && isSavingComponent}
+            isSavingComponent={!isGuestMode && canSaveAsComponent && isSavingComponent}
           />
           <Canvas />
-          <PropsPanel />
+          <PropsPanel guestMode={isGuestMode} />
         </div>
       </div>
 
@@ -981,11 +1023,53 @@ export default function CustomBuilder() {
         onClose={() => setPreviewOpen(false)}
         onSaveAsPage={isComponentMode ? handleSaveAsPage : undefined}
       />
+      {canUseAiAssistant && (
+        <button
+          type="button"
+          onClick={openAiAssistant}
+          aria-label="Ask AI about this page"
+          aria-expanded={aiAssistantOpen}
+          className={`fixed bottom-6 right-6 z-[60] inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-violet-600 via-indigo-600 to-fuchsia-600 px-5 py-3.5 text-sm font-semibold text-white shadow-xl shadow-violet-900/20 transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-2xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-violet-300 ${
+            aiAssistantOpen ? 'pointer-events-none translate-y-2 scale-90 opacity-0' : 'translate-y-0 scale-100 opacity-100'
+          }`}
+        >
+          <Sparkles size={18} />
+          Ask AI
+        </button>
+      )}
+      <PageReviewPanel
+        key={`${activeDbPageId || 'page'}-${pageReviewSession}`}
+        open={pageReviewOpen}
+        onClose={() => setPageReviewOpen(false)}
+        page={{
+          pageName: pageMeta?.name,
+          rows,
+          globalFont,
+          theme: activeTheme,
+        }}
+      />
+      <PageAssistantPanel
+        key={`${activeDocId || 'page'}-${aiAssistantSession}`}
+        open={aiAssistantOpen}
+        onClose={() => setAiAssistantOpen(false)}
+        onReviewPage={() => {
+          setAiAssistantOpen(false);
+          setPageReviewSession((session) => session + 1);
+          setPageReviewOpen(true);
+        }}
+        page={{
+          pageName: pageMeta?.name,
+          rows,
+          globalFont,
+          theme: activeTheme,
+          sourcePrompt: activeDocument?.sourcePrompt || '',
+        }}
+      />
 
       {/* Floating Toast Notification */}
       {toast && (
         <div
-          className={`fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-3 rounded-xl shadow-2xl text-xs font-semibold text-white animate-in fade-in slide-in-from-bottom-3 ${toast.type === 'error' ? 'bg-rose-600' : 'bg-emerald-600'
+          className={`fixed ${canUseAiAssistant ? 'bottom-24' : 'bottom-6'} right-6 z-50 flex items-center gap-2 px-4 py-3 rounded-xl shadow-2xl text-xs font-semibold text-white animate-in fade-in slide-in-from-bottom-3 ${toast.type === 'error' ? 'bg-rose-600' : 'bg-emerald-600'
             }`}
         >
           {toast.type === 'error' ? <AlertCircle size={16} /> : <CheckCircle2 size={16} />}

@@ -52,6 +52,11 @@ for a local database except for `DATABASE_URL`. The `.env` file may also contain
 `GEMINI_API_KEY` for AI generation. Keep these values server-side and never use
 the `VITE_` prefix.
 
+AI generation requires a signed-in user. Configure the server-side
+`AUTH_API_URL` with the authentication backend origin so the AI endpoints can
+verify access tokens through `/api/auth/me`. The existing backend URL settings
+are used as a fallback.
+
 Run `npm run db:generate` after changing the Prisma schema. Use
 `npm run db:migrate -- --name init` to create and apply a development migration,
 or `npm run db:deploy` to apply committed migrations. Start the backend with

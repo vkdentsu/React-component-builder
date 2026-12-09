@@ -1,3 +1,11 @@
+import { clearAuthSession, getAuthToken, hasUnexpiredAuthToken } from "./auth";
+
+function getApiErrorMessage(error, fallbackMessage) {
+    if (typeof error === "string" && error.trim()) return error;
+    if (typeof error?.message === "string" && error.message.trim()) return error.message;
+    return fallbackMessage;
+}
+
 async function fileToBase64(file) {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -26,6 +34,25 @@ async function fileToBase64(file) {
     });
 }
 
+async function authenticatedAiFetch(path, options) {
+    const token = getAuthToken();
+    if (!token || !hasUnexpiredAuthToken()) {
+        clearAuthSession();
+        window.dispatchEvent(new Event("auth:unauthorized"));
+        throw new Error("Please sign in to use AI generation.");
+    }
+
+    const headers = new Headers(options.headers);
+    headers.set("Authorization", `Bearer ${token}`);
+
+    const response = await fetch(path, { ...options, headers });
+    if (response.status === 401) {
+        clearAuthSession();
+        window.dispatchEvent(new Event("auth:unauthorized"));
+    }
+    return response;
+}
+
 export async function convertDesignToJSX(
     pageName,
     desktopFile,
@@ -45,7 +72,7 @@ export async function convertDesignToJSX(
         }
         : null;
 
-    const response = await fetch("/api/generate", {
+    const response = await authenticatedAiFetch("/api/generate", {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
@@ -60,9 +87,7 @@ export async function convertDesignToJSX(
     const data = await response.json();
 
     if (!response.ok) {
-        const error = new Error(
-            data?.error || "AI generation failed."
-        );
+        const error = new Error(getApiErrorMessage(data?.error, "AI generation failed."));
 
         error.status = response.status;
         throw error;
@@ -73,4 +98,132 @@ export async function convertDesignToJSX(
     }
 
     return data.code;
+}
+
+export async function generateBuilderFromPrompt(prompt) {
+    const response = await authenticatedAiFetch("/api/generate-from-prompt", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ prompt }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        const error = new Error(getApiErrorMessage(data?.error, "AI generation failed."));
+
+        error.status = response.status;
+        throw error;
+    }
+
+    if (
+        !data?.data?.name ||
+        !Array.isArray(data.data.rows) ||
+        data.data.rows.length === 0
+    ) {
+        throw new Error("Gemini returned an invalid builder layout.");
+    }
+
+    return data.data;
+}
+
+async function requestPageAssistant(page, context = {}) {
+    const response = await authenticatedAiFetch("/api/analyze-page", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+            pageName: page.pageName,
+            rows: page.rows,
+            globalFont: page.globalFont,
+            theme: page.theme,
+            ...context,
+        }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        const error = new Error(getApiErrorMessage(data?.error, "Could not review this page."));
+        error.status = response.status;
+        throw error;
+    }
+
+    if (!Array.isArray(data?.data?.findings)) {
+        throw new Error("Gemini returned invalid page-review results.");
+    }
+
+    return data.data;
+}
+
+export async function analyzeBuilderPage(page) {
+    const result = await requestPageAssistant(page);
+    return result.findings;
+}
+
+export async function sendBuilderPagePrompt(page, prompt, sourcePrompt, conversation) {
+    const result = await requestPageAssistant(page, {
+        prompt,
+        sourcePrompt,
+        conversation,
+    });
+    return {
+        message: result.message || "I reviewed your request.",
+        findings: result.findings,
+    };
+}
+
+export async function generateBuilderFromDesign(pageName, desktopFile, mobileFile) {
+    if (!desktopFile) {
+        throw new Error("A desktop design image is required.");
+    }
+
+    const desktopImage = {
+        data: await fileToBase64(desktopFile),
+        mime_type: desktopFile.type,
+    };
+    const mobileImage = mobileFile
+        ? {
+            data: await fileToBase64(mobileFile),
+            mime_type: mobileFile.type,
+        }
+        : null;
+
+    const response = await authenticatedAiFetch("/api/generate-from-prompt", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+            prompt: `Recreate the uploaded design as an editable Component Builder page named "${pageName}". Match the visual structure, content, colors, spacing, and typography as closely as possible.`,
+            pageName: pageName.slice(0, 100),
+            desktopImage,
+            mobileImage,
+        }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        const error = new Error(getApiErrorMessage(
+            data?.error,
+            "Could not create an editable page from this design.",
+        ));
+
+        error.status = response.status;
+        throw error;
+    }
+
+    if (
+        !data?.data?.name ||
+        !Array.isArray(data.data.rows) ||
+        data.data.rows.length === 0
+    ) {
+        throw new Error("Gemini returned an invalid builder layout.");
+    }
+
+    return data.data;
 }
