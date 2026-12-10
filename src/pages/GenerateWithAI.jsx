@@ -1,8 +1,22 @@
 import { useState } from "react";
-import { ArrowLeft, ArrowRight, LoaderCircle, Sparkles } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Copy,
+  Download,
+  Eye,
+  LoaderCircle,
+  Save,
+  Sparkles,
+} from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import BrandLogo from "../components/BrandLogo";
+import PreviewModal from "../components/PreviewModal";
+import { authenticatedFetch } from "../utils/api";
+import { ensureUserTheme } from "../utils/ensureUserTheme";
 import { generateBuilderFromPrompt } from "../utils/aiService";
+import { generateJSX } from "../utils/codeGen";
 
 const MAX_PROMPT_LENGTH = 4000;
 
@@ -14,6 +28,25 @@ export default function GenerateWithAI() {
   const [generatedDocument, setGeneratedDocument] = useState(null);
   const [error, setError] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isSavingPage, setIsSavingPage] = useState(false);
+  const [isSavingComponent, setIsSavingComponent] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [saveMessage, setSaveMessage] = useState("");
+  const [saveError, setSaveError] = useState("");
+
+  const componentName = (generatedDocument?.name || "GeneratedPage")
+    .replace(/[^a-zA-Z0-9]/g, "") || "GeneratedPage";
+  const safeComponentName = /^[a-zA-Z]/.test(componentName)
+    ? componentName
+    : `Generated${componentName}`;
+  const jsxContent = generatedDocument
+    ? generateJSX(
+      generatedDocument.rows,
+      safeComponentName,
+      generatedDocument.globalFont || "'Inter', sans-serif",
+    )
+    : "";
 
   const handleGenerate = async (event) => {
     event.preventDefault();
@@ -27,6 +60,10 @@ export default function GenerateWithAI() {
     setPrompt("");
     setGeneratedDocument(null);
     setError("");
+    setCopied(false);
+    setPreviewOpen(false);
+    setSaveMessage("");
+    setSaveError("");
     setIsGenerating(true);
 
     try {
@@ -47,6 +84,115 @@ export default function GenerateWithAI() {
         aiCreationPrompt: submittedPrompt,
       },
     });
+  };
+
+  const handleCopyJsx = async () => {
+    try {
+      await navigator.clipboard.writeText(jsxContent);
+      setCopied(true);
+      setSaveError("");
+      setTimeout(() => setCopied(false), 2000);
+    } catch (copyError) {
+      setSaveError(copyError.message || "Could not copy the JSX.");
+    }
+  };
+
+  const handleDownloadJsx = () => {
+    const fileName = (generatedDocument?.name || "GeneratedPage")
+      .replace(/[^a-zA-Z0-9_-]/g, "") || "GeneratedPage";
+    const blob = new Blob([jsxContent], { type: "text/javascript;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${fileName}.jsx`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleSaveAsJsx = async () => {
+    if (!generatedDocument || isSavingPage) return;
+
+    setIsSavingPage(true);
+    setSaveMessage("");
+    setSaveError("");
+    try {
+      const theme = await ensureUserTheme();
+      const pageName = generatedDocument.name.trim();
+      const slug = pageName.toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") || "generated-page";
+      const response = await authenticatedFetch("/api/pages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: pageName,
+          slug,
+          themeId: theme.id,
+          contentJson: {
+            type: "generated-jsx",
+            jsx: jsxContent,
+            rows: generatedDocument.rows,
+            globalFont: generatedDocument.globalFont || "'Inter', sans-serif",
+            customFonts: Array.isArray(generatedDocument.customFonts)
+              ? generatedDocument.customFonts
+              : [],
+          },
+          status: "DRAFT",
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error?.message || "Failed to save the generated JSX.");
+      }
+      if (!result.data?.id) {
+        throw new Error("The API saved the page but did not return its ID.");
+      }
+      setSaveMessage("Generated JSX saved as a page.");
+    } catch (savePageError) {
+      setSaveError(savePageError.message || "Failed to save the generated JSX.");
+    } finally {
+      setIsSavingPage(false);
+    }
+  };
+
+  const handleSaveAsComponent = async () => {
+    if (!generatedDocument || isSavingComponent) return;
+
+    setIsSavingComponent(true);
+    setSaveMessage("");
+    setSaveError("");
+    try {
+      const response = await authenticatedFetch("/api/components", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: generatedDocument.name.trim(),
+          contentJson: {
+            rows: generatedDocument.rows,
+            globalFont: generatedDocument.globalFont || "'Inter', sans-serif",
+            customFonts: Array.isArray(generatedDocument.customFonts)
+              ? generatedDocument.customFonts
+              : [],
+            device: generatedDocument.device || "desktop",
+          },
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error?.message || "Failed to save the component.");
+      }
+      if (!result.data?.id) {
+        throw new Error("The API saved the component but did not return its ID.");
+      }
+      setSaveMessage("Component saved to your library.");
+      window.dispatchEvent(new Event("components:saved"));
+    } catch (saveComponentError) {
+      setSaveError(saveComponentError.message || "Failed to save the component.");
+    } finally {
+      setIsSavingComponent(false);
+    }
   };
 
   return (
@@ -116,20 +262,65 @@ export default function GenerateWithAI() {
 
             {generatedDocument && (
               <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-                <p className="font-semibold text-emerald-900">
-                  {generatedDocument.name} is ready
-                </p>
+                <p className="font-semibold text-emerald-900">{generatedDocument.name} is ready</p>
                 <p className="mt-1 text-sm text-emerald-800">
-                  Open it in the Component Builder to edit the generated sections, text, and layout.
+                  Preview, export the JSX, or save this design to your pages or component library.
                 </p>
-                <button
-                  type="button"
-                  onClick={openInBuilder}
-                  className="mt-4 inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-800"
-                >
-                  Edit in Component Builder
-                  <ArrowRight size={16} />
-                </button>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewOpen(true)}
+                    className="inline-flex items-center gap-2 rounded-lg bg-violet-700 px-3 py-2 text-sm font-semibold text-white transition hover:bg-violet-800"
+                  >
+                    <Eye size={16} /> Preview
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCopyJsx}
+                    className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+                  >
+                    {copied ? <Check size={16} /> : <Copy size={16} />}
+                    {copied ? "Copied" : "Copy JSX"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadJsx}
+                    className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white transition hover:bg-blue-800"
+                  >
+                    <Download size={16} /> Download JSX
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveAsJsx}
+                    disabled={isSavingPage}
+                    className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60"
+                  >
+                    <Save size={16} /> {isSavingPage ? "Saving page…" : "Save as JSX"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveAsComponent}
+                    disabled={isSavingComponent}
+                    className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:cursor-wait disabled:opacity-60"
+                  >
+                    <Save size={16} /> {isSavingComponent ? "Saving component…" : "Save as Component"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openInBuilder}
+                    className="inline-flex items-center gap-2 rounded-lg bg-slate-700 px-3 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
+                  >
+                    Edit in Component Builder <ArrowRight size={16} />
+                  </button>
+                </div>
+                {(saveMessage || saveError) && (
+                  <p
+                    role={saveError ? "alert" : "status"}
+                    className={`mt-3 text-sm ${saveError ? "text-red-700" : "text-emerald-800"}`}
+                  >
+                    {saveError || saveMessage}
+                  </p>
+                )}
               </div>
             )}
           </div>
@@ -173,6 +364,15 @@ export default function GenerateWithAI() {
           </p>
         </section>
       </div>
+      {generatedDocument && (
+        <PreviewModal
+          open={previewOpen}
+          onClose={() => setPreviewOpen(false)}
+          rowsOverride={generatedDocument.rows}
+          nameOverride={generatedDocument.name}
+          globalFontOverride={generatedDocument.globalFont}
+        />
+      )}
     </main>
   );
 }

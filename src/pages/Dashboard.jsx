@@ -40,8 +40,16 @@ import MediaAssets from "../components/MediaAssets";
 import Projects from "./Projects";
 import SavedComponentPreviewModal from "../components/SavedComponentPreviewModal";
 import SavedPagePreviewModal from "../components/SavedPagePreviewModal";
+import { generateJSX } from "../utils/codeGen";
 
 const isDesignConvertedPage = (page) => page.contentJson?.type === 'generated-jsx';
+const isDesignConvertedComponent = (component) =>
+    component.contentJson?.type === 'generated-jsx' ||
+    component.contentJson?.rows?.some((row) =>
+        row.cols?.some((column) =>
+            column.elements?.some((element) => element.type === 'generated-jsx')
+        )
+    );
 
 export default function Dashboard({ initialTab = 'dashboard' }) {
     const navigate = useNavigate();
@@ -134,6 +142,7 @@ export default function Dashboard({ initialTab = 'dashboard' }) {
     // Notification Toast
     const [toast, setToast] = useState(null);
     const [openingComponentId, setOpeningComponentId] = useState(null);
+    const [openingDesignComponentId, setOpeningDesignComponentId] = useState(null);
     const [previewComponentId, setPreviewComponentId] = useState(null);
     const [openingPageId, setOpeningPageId] = useState(null);
     const [previewingPageId, setPreviewingPageId] = useState(null);
@@ -223,6 +232,53 @@ export default function Dashboard({ initialTab = 'dashboard' }) {
             showToast(err.message || 'Could not open this component.', 'error');
         } finally {
             setOpeningComponentId(null);
+        }
+    };
+
+    const handleViewComponentDesign = async (componentId) => {
+        setOpeningDesignComponentId(componentId);
+        try {
+            const response = await authenticatedFetch(`/api/components/${componentId}`);
+            const result = await response.json();
+            if (!response.ok) {
+                throw new Error(result.error?.message || 'Could not open this component design.');
+            }
+
+            const component = result.data;
+            if (!Array.isArray(component?.contentJson?.rows)) {
+                throw new Error('This component has no saved builder content to show.');
+            }
+
+            const baseName = component.contentJson.baseName ||
+                component.name.replace(/(?:JSX|Edit)$/, '') ||
+                component.name;
+            const isJsxComponent = component.contentJson.type === 'generated-jsx' &&
+                typeof component.contentJson.jsx === 'string';
+            navigate('/generated', {
+                state: {
+                    pageName: baseName,
+                    generatedJSX: isJsxComponent
+                        ? component.contentJson.jsx
+                        : generateJSX(
+                            component.contentJson.rows,
+                            baseName,
+                            component.contentJson.globalFont
+                        ),
+                    generatedBuilderDocument: {
+                        name: baseName,
+                        rows: component.contentJson.rows,
+                        globalFont: component.contentJson.globalFont || "'Inter', sans-serif",
+                        customFonts: component.contentJson.customFonts || [],
+                        device: component.contentJson.device || "desktop",
+                    },
+                    savedJsxComponentId: isJsxComponent ? component.id : null,
+                    savedComponentId: isJsxComponent ? null : component.id,
+                },
+            });
+        } catch (err) {
+            showToast(err.message || 'Could not open this component design.', 'error');
+        } finally {
+            setOpeningDesignComponentId(null);
         }
     };
 
@@ -1342,28 +1398,44 @@ export default function Dashboard({ initialTab = 'dashboard' }) {
                                                         <p className="text-xs font-semibold text-slate-800 truncate">
                                                             {component.name}
                                                         </p>
+                                                        {isDesignConvertedComponent(component) && (
+                                                            <p className="text-[10px] font-medium text-violet-600 mt-0.5">
+                                                                This component was built using design conversion and is managed through JSX.
+                                                            </p>
+                                                        )}
                                                         <p className="text-[11px] text-slate-400 mt-0.5">
                                                             Updated {new Date(component.updatedAt || component.createdAt).toLocaleDateString()}
                                                         </p>
                                                     </div>
                                                 </div>
-                                                <div className="flex items-center gap-2">
+                                                <div className="flex flex-wrap items-center justify-end gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleViewComponentDesign(component.id)}
+                                                        disabled={openingDesignComponentId !== null}
+                                                        title={`View the design code for ${component.name}`}
+                                                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-100 border border-slate-200 transition-colors disabled:opacity-50"
+                                                    >
+                                                        <Code2 size={13} />
+                                                        <span>{openingDesignComponentId === component.id ? 'Opening...' : 'Design view'}</span>
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPreviewComponentId(component.id)}
+                                                        disabled={openingDesignComponentId !== null}
+                                                        title={`Preview component ${component.name}`}
+                                                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-violet-700 hover:bg-violet-50 border border-violet-200 transition-colors disabled:opacity-50"
+                                                    >
+                                                        <Eye size={13} />
+                                                        <span>Preview</span>
+                                                    </button>
                                                     <button
                                                         onClick={() => handleOpenComponent(component.id)}
                                                         disabled={openingComponentId !== null}
                                                         className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-violet-600 hover:bg-violet-50 border border-violet-200 transition-colors disabled:opacity-50"
                                                     >
                                                         <Edit3 size={13} />
-                                                        <span>{openingComponentId === component.id ? 'Opening...' : 'Open in Builder'}</span>
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setPreviewComponentId(component.id)}
-                                                        title={`Preview component ${component.name}`}
-                                                        aria-label={`Preview component ${component.name}`}
-                                                        className="p-2 rounded-lg text-slate-400 hover:text-violet-600 hover:bg-violet-50 border border-slate-200 transition-colors"
-                                                    >
-                                                        <Eye size={14} />
+                                                        <span>{openingComponentId === component.id ? 'Opening...' : 'Edit in Builder'}</span>
                                                     </button>
                                                     <button
                                                         type="button"

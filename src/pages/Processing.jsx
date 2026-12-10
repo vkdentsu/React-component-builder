@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { convertDesignToJSX } from "../utils/aiService";
+import {
+    convertDesignToJSX,
+    generateBuilderFromDesign,
+} from "../utils/aiService";
+import { generateJSX } from "../utils/codeGen";
 import BrandLogo from "../components/BrandLogo";
 
 function Processing() {
@@ -37,27 +41,54 @@ function Processing() {
             try {
                 console.log("Starting request...");
 
-                const generatedCode =
-                    await convertDesignToJSX(
+                const [builderResult, jsxResult] = await Promise.allSettled([
+                    generateBuilderFromDesign(
                         pageName,
                         desktopFile,
-                        mobileFile
-                    );
+                        mobileFile,
+                    ),
+                    convertDesignToJSX(
+                        pageName,
+                        desktopFile,
+                        mobileFile,
+                    ),
+                ]);
 
-                console.log(" JSX generation completed.");
+                if (builderResult.status !== "fulfilled") {
+                    throw builderResult.reason;
+                }
+
+                const generatedBuilderDocument = {
+                    ...builderResult.value,
+                    name: pageName,
+                    globalFont: "'Inter', sans-serif",
+                    customFonts: [],
+                    device: "desktop",
+                };
+                const generatedCode =
+                    jsxResult.status === "fulfilled"
+                        ? jsxResult.value
+                        : generateJSX(
+                            generatedBuilderDocument.rows,
+                            pageName,
+                            generatedBuilderDocument.globalFont,
+                        );
+
+                console.log("Editable builder and JSX generation completed.");
 
 
                 navigate("/generated", {
                     state: {
                         pageName,
                         generatedJSX: generatedCode,
+                        generatedBuilderDocument,
                         desktopFile,
                         mobileFile,
                     },
                 });
 
             } catch (error) {
-                console.error("JSX generation failed:", error);
+                console.error("Image design conversion failed:", error);
 
                 const message = error?.message || String(error);
 

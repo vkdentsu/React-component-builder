@@ -1668,7 +1668,7 @@ const useBuilderStore = create(
         });
       },
 
-      openAiBuilderDocument: (input, sourcePrompt = '') => {
+      openAiBuilderDocument: (input, sourcePrompt = '', savedComponentId = null) => {
         const { documents, rows, activeDocId } = get();
         const syncedDocs = documents.map((document) =>
           document.id === activeDocId ? { ...document, rows } : document
@@ -1705,11 +1705,13 @@ const useBuilderStore = create(
           rows: aiRows,
           source: 'ai',
           sourcePrompt: typeof sourcePrompt === 'string' ? sourcePrompt.slice(0, 4000) : '',
+          dbComponentId: typeof savedComponentId === 'string' ? savedComponentId : null,
         };
         set({
           builderMode: 'page',
           activeDbPageId: null,
           pageMeta: { name, slug, themeId, status: 'DRAFT' },
+          ...(typeof input?.globalFont === 'string' ? { globalFont: input.globalFont } : {}),
           documents: [...syncedDocs, aiDocument],
           activeDocId: aiDocument.id,
           rows: aiDocument.rows,
