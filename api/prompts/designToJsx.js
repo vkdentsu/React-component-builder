@@ -27,9 +27,6 @@ export function buildDesignToJsxPrompt(pageName) {
                 3. Do NOT provide explanations.
                 4. Do NOT put anything before or after the JSX.
                 5. Recreate the main content design as accurately as possible.
-                // For samving as JSON
-                // Preserve the exact visible text, section order, image placement, hierarchy, spacing, colors, border radii, shadows, typography, and responsive proportions.
-                // For unknown image assets, use a stable public HTTPS placeholder or a neutral CSS block; do not invent local asset paths.
                 6. Analyze carefully:
                 - page structure
                 - layout
