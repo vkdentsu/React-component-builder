@@ -227,3 +227,46 @@ export async function generateBuilderFromDesign(pageName, desktopFile, mobileFil
 
     return data.data;
 }
+
+export async function generateAiThemes({
+    prompt = "",
+    style = "auto",
+    purpose = "",
+    variationsCount = 3,
+    referenceFile = null,
+} = {}) {
+    const referenceImage = referenceFile
+        ? {
+            data: await fileToBase64(referenceFile),
+            mime_type: referenceFile.type,
+        }
+        : null;
+
+    const response = await authenticatedAiFetch("/api/generate-theme", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+            prompt,
+            style,
+            purpose,
+            variationsCount,
+            referenceImage,
+        }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        const error = new Error(getApiErrorMessage(data?.error, "AI theme generation failed."));
+        error.status = response.status;
+        throw error;
+    }
+
+    if (!Array.isArray(data?.data?.variations) || data.data.variations.length === 0) {
+        throw new Error("Gemini returned no theme variations.");
+    }
+
+    return data.data;
+}

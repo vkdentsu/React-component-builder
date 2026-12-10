@@ -52,7 +52,8 @@ function ColorPalette({ tokens, onChange }) {
   const [customName, setCustomName] = useState('');
   const colors = [
     ['primary', 'Primary Brand Color', 'Main color for buttons and highlights.'],
-    ['secondary', 'Secondary Accent Color', 'Supporting accent for secondary elements.'],
+    ['secondary', 'Secondary Color', 'Supporting color for secondary elements.'],
+    ['accent', 'Accent Color', 'Vibrant highlight color for badges, links, and accents.'],
     ['background', 'Page Background', 'Main canvas and page background.'],
     ['surface', 'Card & Surface', 'Background for cards and panels.'],
     ['text', 'Main Text', 'Primary color for text.'],
@@ -349,6 +350,20 @@ function LayoutAndEffectsEditor({ tokens, onChange }) {
                 <span>Hover Scale</span>
                 <input type="number" step="0.01" min="0.9" max="1.2" value={components.button?.hoverScale ?? '1.02'} onChange={(e) => updateComp('button', 'hoverScale', e.target.value)} className={fieldClass} />
               </label>
+              <label className={labelClass}>
+                <span>Hover Effect</span>
+                <select value={components.button?.hoverEffect || 'scale'} onChange={(e) => updateComp('button', 'hoverEffect', e.target.value)} className={fieldClass}>
+                  <option value="scale">Scale</option>
+                  <option value="lift">Lift (Translate Y)</option>
+                  <option value="glow">Glow Shadow</option>
+                  <option value="darken">Subtle Darken</option>
+                  <option value="none">None</option>
+                </select>
+              </label>
+              <label className={labelClass}>
+                <span>Transition Duration</span>
+                <input value={components.button?.transitionDuration || '150ms'} onChange={(e) => updateComp('button', 'transitionDuration', e.target.value)} placeholder="150ms" className={fieldClass} />
+              </label>
             </div>
           </div>
 
@@ -364,6 +379,15 @@ function LayoutAndEffectsEditor({ tokens, onChange }) {
                   {shadowKeys.map((k) => <option key={k} value={k}>{k}</option>)}
                 </select>
               </label>
+              <label className={labelClass}>
+                <span>Hover Effect</span>
+                <select value={components.card?.hoverEffect || 'none'} onChange={(e) => updateComp('card', 'hoverEffect', e.target.value)} className={fieldClass}>
+                  <option value="none">None</option>
+                  <option value="lift">Lift</option>
+                  <option value="glow">Glow</option>
+                  <option value="scale">Scale</option>
+                </select>
+              </label>
             </div>
           </div>
 
@@ -374,6 +398,24 @@ function LayoutAndEffectsEditor({ tokens, onChange }) {
               <DimensionInput label="Border Width" value={components.input?.borderWidth || '1px'} units={['px']} onChange={(v) => updateComp('input', 'borderWidth', v)} />
               <DimensionInput label="Padding X" value={components.input?.paddingX || '12px'} units={['px', 'rem']} onChange={(v) => updateComp('input', 'paddingX', v)} />
               <DimensionInput label="Padding Y" value={components.input?.paddingY || '8px'} units={['px', 'rem']} onChange={(v) => updateComp('input', 'paddingY', v)} />
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-slate-200 bg-slate-50/50 p-3 space-y-3">
+            <h4 className="text-xs font-semibold text-slate-800">Form Containers</h4>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <DimensionInput label="Field Gap" value={components.form?.gap || '16px'} units={['px', 'rem']} onChange={(v) => updateComp('form', 'gap', v)} />
+              <DimensionInput label="Form Padding" value={components.form?.padding || '24px'} units={['px', 'rem']} onChange={(v) => updateComp('form', 'padding', v)} />
+              <DimensionInput label="Border Radius" value={components.form?.borderRadius || '12px'} units={['px', 'rem']} onChange={(v) => updateComp('form', 'borderRadius', v)} />
+              <label className={labelClass}>
+                <span>Label Weight</span>
+                <select value={components.form?.labelWeight ?? 500} onChange={(e) => updateComp('form', 'labelWeight', Number(e.target.value))} className={fieldClass}>
+                  <option value={400}>Regular (400)</option>
+                  <option value={500}>Medium (500)</option>
+                  <option value={600}>Semi Bold (600)</option>
+                  <option value={700}>Bold (700)</option>
+                </select>
+              </label>
             </div>
           </div>
         </div>
@@ -392,7 +434,7 @@ function CustomCssEditor({ tokens, onChange }) {
       <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-[11px] text-slate-600 space-y-1">
         <p className="font-semibold text-slate-700">Available Theme CSS Variables:</p>
         <p className="font-mono text-[10px] text-slate-500 break-all">
-          --theme-primary, --theme-secondary, --theme-bg, --theme-surface, --theme-text, --theme-border, --theme-shadow-sm, --theme-shadow-md, --theme-shadow-lg, --theme-radius-md, --theme-btn-border-radius
+          --theme-primary, --theme-secondary, --theme-accent, --theme-bg, --theme-surface, --theme-text, --theme-border, --theme-shadow-sm, --theme-shadow-md, --theme-shadow-lg, --theme-radius-md, --theme-btn-border-radius, --theme-form-gap
         </p>
       </div>
       <textarea

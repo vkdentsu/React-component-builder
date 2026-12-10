@@ -5,9 +5,11 @@ import {
   Trash2,
   Check,
   Palette,
+  Sparkles,
 } from "lucide-react";
 import useBuilderStore from "../store/builderStore";
 import ThemeModal from "../components/ThemeModal";
+import AiThemeGeneratorModal from "../components/AiThemeGeneratorModal";
 import { BUILT_IN_PRESET_THEMES, PRESET_SLUGS, mergeThemes } from "../utils/themeDefaults";
 
 export default function ConfigurationAndThemes({ themes = [], onRefresh }) {
@@ -16,6 +18,7 @@ export default function ConfigurationAndThemes({ themes = [], onRefresh }) {
   } = useBuilderStore();
 
   const [editingThemeId, setEditingThemeId] = useState(null);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
   const [actionLoadingId, setActionLoadingId] = useState(null);
 
@@ -83,14 +86,24 @@ export default function ConfigurationAndThemes({ themes = [], onRefresh }) {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setEditingThemeId("new")}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-blue-700 self-start sm:self-auto"
-        >
-          <Plus size={15} />
-          <span>Create New Theme</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setAiModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-colors hover:from-indigo-700 hover:to-blue-700"
+          >
+            <Sparkles size={15} />
+            <span>Generate with AI</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditingThemeId("new")}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-blue-700"
+          >
+            <Plus size={15} />
+            <span>Create New Theme</span>
+          </button>
+        </div>
       </div>
 
       {/* Grid of All Themes */}
@@ -236,6 +249,19 @@ export default function ConfigurationAndThemes({ themes = [], onRefresh }) {
           }}
         />
       )}
+
+      {/* AI Theme Generator Modal */}
+      <AiThemeGeneratorModal
+        isOpen={aiModalOpen}
+        onClose={() => setAiModalOpen(false)}
+        onThemeSaved={async (savedTheme) => {
+          showToast(`Saved AI theme "${savedTheme.name}" to your library.`);
+          await onRefresh?.();
+        }}
+        onCustomizeTheme={(themeId) => {
+          setEditingThemeId(themeId);
+        }}
+      />
     </div>
   );
 }

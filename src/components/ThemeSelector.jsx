@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
-import { ChevronDown, Plus, Sliders, Copy, Check } from 'lucide-react';
+import { ChevronDown, Plus, Sliders, Copy, Check, Sparkles } from 'lucide-react';
 import useBuilderStore from '../store/builderStore';
+import AiThemeGeneratorModal from './AiThemeGeneratorModal';
 
 export default function ThemeSelector() {
   const {
@@ -12,6 +13,7 @@ export default function ThemeSelector() {
   } = useBuilderStore();
 
   const [open, setOpen] = useState(false);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
   const ref = useRef(null);
 
   useEffect(() => {
@@ -128,7 +130,17 @@ export default function ThemeSelector() {
           </div>
 
           {/* Footer - Open Configurator */}
-          <div className="p-2 border-t border-gray-100 bg-gray-50/80">
+          <div className="p-2 border-t border-gray-100 bg-gray-50/80 space-y-1.5">
+            <button
+              onClick={() => {
+                setOpen(false);
+                setAiModalOpen(true);
+              }}
+              className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold text-white bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 shadow-2xs transition-colors"
+            >
+              <Sparkles size={13} />
+              Generate Theme with AI
+            </button>
             <button
               onClick={() => {
                 setOpen(false);
@@ -142,6 +154,15 @@ export default function ThemeSelector() {
           </div>
         </div>
       )}
+
+      <AiThemeGeneratorModal
+        isOpen={aiModalOpen}
+        onClose={() => setAiModalOpen(false)}
+        onCustomizeTheme={(themeId) => {
+          selectTheme(themeId);
+          openThemeModal('palette');
+        }}
+      />
     </div>
   );
 }

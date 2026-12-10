@@ -1,5 +1,10 @@
 const GOOGLE_FONTS = [
   { label: "Inter", value: "Inter" },
+  { label: "Plus Jakarta Sans", value: "Plus Jakarta Sans" },
+  { label: "DM Sans", value: "DM Sans" },
+  { label: "Space Grotesk", value: "Space Grotesk" },
+  { label: "Outfit", value: "Outfit" },
+  { label: "Manrope", value: "Manrope" },
   { label: "Roboto", value: "Roboto" },
   { label: "Poppins", value: "Poppins" },
   { label: "Open Sans", value: "Open Sans" },
@@ -7,9 +12,13 @@ const GOOGLE_FONTS = [
   { label: "Montserrat", value: "Montserrat" },
   { label: "Nunito", value: "Nunito" },
   { label: "Playfair Display", value: "Playfair Display" },
+  { label: "Cormorant Garamond", value: "Cormorant Garamond" },
+  { label: "Merriweather", value: "Merriweather" },
+  { label: "Lora", value: "Lora" },
   { label: "Raleway", value: "Raleway" },
   { label: "Ubuntu", value: "Ubuntu" },
   { label: "Roboto Mono", value: "Roboto Mono" },
+  { label: "JetBrains Mono", value: "JetBrains Mono" },
   { label: "Source Sans 3", value: "Source Sans 3" },
 ];
 
