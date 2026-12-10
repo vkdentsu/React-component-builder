@@ -79,7 +79,8 @@ const handleContinue = () => {
                 </div>
                 <div
                     style={{
-                        width: "450px",
+                        maxWidth: "450px",
+                        width: "100%",
                         marginBottom: "36px",
                     }}
                 >
@@ -93,10 +94,10 @@ const handleContinue = () => {
                     </p>
                     <input
                         type="text"
-                        placeholder="HomePage"
-                        value={pageName}
-                        onChange={(e) => setPageName(e.target.value)}
-                        style={{
+                            placeholder="Component name (e.g., homePage, header)"
+                            value={pageName}
+                            onChange={(e) => setPageName(e.target.value)}
+                            style={{
                             width: "100%",
                             padding: "12px",
                             border: "1px solid #080808",
