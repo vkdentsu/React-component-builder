@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import { authenticatedFetch } from "../utils/api";
-import { ensureUserTheme } from "../utils/ensureUserTheme";
 import BrandLogo from "../components/BrandLogo";
 import { makeElement, makeRow } from "../store/builderStore";
 import { createGeneratedJsxPreviewDocument } from "../utils/generatedJsxPreview";
+
+const getBaseComponentName = (name) =>
+    String(name || "GeneratedPage").replace(/(?:JSX|Edit)$/, "") || "GeneratedPage";
 
 function GeneratedProject() {
     const navigate = useNavigate();
@@ -16,11 +18,14 @@ function GeneratedProject() {
         fontSize: "18px",
         fontWeight: "600",
         height: "38px",
-        width: "260px",
+        padding: "4px 8px",
+        width: "auto",
+        minWidth: "160px",
         borderRadius: "12px",
+        backgroundColor: "#7c3aed",
+        color: "#ffffff",
         border: "none",
         cursor: "pointer",
-        color: "white",
     };
 
     const [pageName, setPageName] = useState(
@@ -29,19 +34,25 @@ function GeneratedProject() {
     const [copied, setCopied] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [isSavingComponent, setIsSavingComponent] = useState(false);
-    const [savedComponentId, setSavedComponentId] = useState(null);
+    const [savedJsxComponentId, setSavedJsxComponentId] = useState(
+        location.state?.savedJsxComponentId || null,
+    );
+    const [savedComponentId, setSavedComponentId] = useState(
+        location.state?.savedComponentId || null,
+    );
+    const [builderDocument, setBuilderDocument] = useState(
+        location.state?.generatedBuilderDocument || null,
+    );
     const [componentSaveMessage, setComponentSaveMessage] = useState("");
     const [componentSaveError, setComponentSaveError] = useState("");
     const [loadedPageId, setLoadedPageId] = useState(null);
-    const [failedPageId, setFailedPageId] = useState(null);
-    const [savedPageId, setSavedPageId] = useState(pageIdFromUrl);
     const [saveMessage, setSaveMessage] = useState("");
     const [saveError, setSaveError] = useState("");
     const [jsxContent, setJsxContent] = useState(
         location.state?.generatedJSX || "",
     );
     const isLoadingPage = Boolean(pageIdFromUrl && loadedPageId !== pageIdFromUrl);
-    const pageLoadFailed = Boolean(pageIdFromUrl && failedPageId === pageIdFromUrl);
+    const hasBuilderRows = Array.isArray(builderDocument?.rows) && builderDocument.rows.length > 0;
 
     useEffect(() => {
         if (!pageIdFromUrl) return undefined;
@@ -63,19 +74,29 @@ function GeneratedProject() {
                 }
 
                 if (!cancelled) {
-                    setPageName(page.name);
+                    setPageName(page.contentJson.baseName || getBaseComponentName(page.name));
                     setJsxContent(page.contentJson.jsx || "");
-                    setSavedPageId(page.id);
+                    setBuilderDocument(
+                        Array.isArray(page.contentJson.rows) && page.contentJson.rows.length > 0
+                            ? {
+                                name: page.contentJson.baseName || getBaseComponentName(page.name),
+                                rows: page.contentJson.rows,
+                                globalFont: page.contentJson.globalFont || "'Inter', sans-serif",
+                                customFonts: Array.isArray(page.contentJson.customFonts)
+                                    ? page.contentJson.customFonts
+                                    : [],
+                            }
+                            : null,
+                    );
+                    setSavedComponentId(page.contentJson.componentId || null);
                     setSaveMessage("Page loaded from the database.");
                     setSaveError("");
                     setLoadedPageId(pageIdFromUrl);
-                    setFailedPageId(null);
                 }
             } catch (error) {
                 if (!cancelled) {
                     setSaveError(error.message || "Failed to load page.");
                     setLoadedPageId(pageIdFromUrl);
-                    setFailedPageId(pageIdFromUrl);
                 }
             }
         };
@@ -87,88 +108,108 @@ function GeneratedProject() {
     }, [pageIdFromUrl]);
 
     const handleSave = async () => {
-        if (isSaving || pageLoadFailed || (pageIdFromUrl && isLoadingPage)) { return; }
+        if (isSaving || !jsxContent.trim() || (pageIdFromUrl && isLoadingPage)) { return; }
 
         setIsSaving(true);
         setSaveMessage("");
         setSaveError("");
 
         try {
-            const pageIdToUpdate = savedPageId;
-            const theme = await ensureUserTheme();
-            const slug = pageName.trim().toLowerCase()
-                .replace(/[^a-z0-9]+/g, "-")
-                .replace(/^-|-$/g, "") || "generatedContent";
+            const baseName = getBaseComponentName(pageName.trim());
+            const componentName = `${baseName}JSX`;
+            createGeneratedJsxPreviewDocument(baseName, jsxContent);
 
-            const pagePayload = {
-                name: pageName.trim(),
-                slug,
-                themeId: theme.id,
-                contentJson: {
-                    type: "generated-jsx",
-                    jsx: jsxContent,
-                },
-                status: "DRAFT",
+            const row = makeRow(1);
+            const generatedElement = makeElement("generated-jsx");
+            generatedElement.componentName = baseName;
+            generatedElement.jsx = jsxContent;
+            row.cols[0].elements.push(generatedElement);
+
+            const contentJson = {
+                type: "generated-jsx",
+                jsx: jsxContent,
+                baseName,
+                rows: [row],
+                globalFont: builderDocument?.globalFont || "'Inter', sans-serif",
+                customFonts: Array.isArray(builderDocument?.customFonts)
+                    ? builderDocument.customFonts
+                    : [],
+                device: builderDocument?.device || "desktop",
             };
             const response = await authenticatedFetch(
-                pageIdToUpdate ? `/api/pages/${pageIdToUpdate}` : "/api/pages",
+                savedJsxComponentId
+                    ? `/api/components/${savedJsxComponentId}`
+                    : "/api/components",
                 {
-                    method: pageIdToUpdate ? "PATCH" : "POST",
+                    method: savedJsxComponentId ? "PATCH" : "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(pagePayload),
+                    body: JSON.stringify({ name: componentName, contentJson }),
                 },
             );
             const result = await response.json();
 
             if (!response.ok) {
-                throw new Error(result.error?.message || "Failed to save page.");
+                throw new Error(result.error?.message || "Failed to save JSX component.");
             }
             if (!result.data?.id) {
-                throw new Error("The API saved the page but did not return its ID.");
+                throw new Error("The API saved the component but did not return its ID.");
             }
-            
-            setSavedPageId(result.data.id);
-            setSaveMessage("Page saved to the database.");
-            navigate(`/generated?pageId=${encodeURIComponent(result.data.id)}`, {
-                replace: true,
-                state: { pageName: result.data.name, generatedJSX: jsxContent },
-            });
+            setSavedJsxComponentId(result.data.id);
+            setSaveMessage(`JSX saved to components as ${componentName}.`);
+            window.dispatchEvent(new Event("components:saved"));
         } catch (error) {
-            console.error("Save generated page error:", error);
-            setSaveError(error.message || "Failed to save page.");
+            console.error("Save JSX component error:", error);
+            setSaveError(error.message || "Failed to save JSX component.");
         } finally {
             setIsSaving(false);
         }
     };
 
     const handleSaveComponent = async () => {
-        if (isSavingComponent || !jsxContent.trim()) return;
+        if (
+            isSavingComponent ||
+            (!jsxContent.trim() && !hasBuilderRows) ||
+            (pageIdFromUrl && isLoadingPage)
+        ) return;
 
         setIsSavingComponent(true);
         setComponentSaveMessage("");
         setComponentSaveError("");
 
         try {
-            createGeneratedJsxPreviewDocument(pageName, jsxContent);
+            const componentName = `${getBaseComponentName(pageName.trim())}Edit`;
+            let contentJson;
+            if (hasBuilderRows) {
+                contentJson = {
+                    rows: builderDocument.rows,
+                    globalFont: builderDocument.globalFont || "'Inter', sans-serif",
+                    customFonts: Array.isArray(builderDocument.customFonts)
+                        ? builderDocument.customFonts
+                        : [],
+                    device: builderDocument.device || "desktop",
+                };
+            } else {
+                createGeneratedJsxPreviewDocument(pageName, jsxContent);
 
-            const row = makeRow(1);
-            const generatedElement = makeElement("generated-jsx");
-            generatedElement.componentName = pageName;
-            generatedElement.jsx = jsxContent;
-            row.cols[0].elements.push(generatedElement);
+                const row = makeRow(1);
+                const generatedElement = makeElement("generated-jsx");
+                generatedElement.componentName = pageName;
+                generatedElement.jsx = jsxContent;
+                row.cols[0].elements.push(generatedElement);
 
-            const contentJson = {
-                rows: [row],
-                globalFont: "'Inter', sans-serif",
-                customFonts: [],
-                device: "desktop",
-            };
+                contentJson = {
+                    rows: [row],
+                    globalFont: "'Inter', sans-serif",
+                    customFonts: [],
+                    device: "desktop",
+                };
+            }
             const response = await authenticatedFetch(
                 savedComponentId ? `/api/components/${savedComponentId}` : "/api/components",
                 {
                     method: savedComponentId ? "PATCH" : "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ name: pageName.trim(), contentJson }),
+                    body: JSON.stringify({ name: componentName, contentJson }),
                 },
             );
             const result = await response.json();
@@ -181,7 +222,7 @@ function GeneratedProject() {
             }
 
             setSavedComponentId(result.data.id);
-            setComponentSaveMessage("Design component saved to the component library.");
+            setComponentSaveMessage(`Editable component saved to the library as ${componentName}.`);
             window.dispatchEvent(new Event("components:saved"));
         } catch (error) {
             console.error("Save design component error:", error);
@@ -294,11 +335,6 @@ function GeneratedProject() {
                                 onClick={handlePreview}
                                 style={{
                                     ...buttonStyle,
-                                    backgroundColor: "#7c3aed",
-                                    color: "#fff",
-                                    fontSize: "18px",
-                                    height: "38px",
-                                    maxWidth: "180px",
                                 }}
                             >
                                 Preview
@@ -309,8 +345,6 @@ function GeneratedProject() {
                                     ...buttonStyle,
                                     backgroundColor: copied ? "#16a34a" : "#080808",
                                     color: "#d7d7d7",
-
-                                    maxWidth: "180px",
                                 }}
                             >
                                 {copied ? "Copied" : "Copy"}
@@ -321,49 +355,38 @@ function GeneratedProject() {
                                     ...buttonStyle,
                                     backgroundColor: "#2563eb",
                                     color: "#d7d7d7",
-                                    fontSize: "18px",
-                                    height: "38px",
-                                    maxWidth: "180px",
                                 }}
                             >
                                 Download JSX
                             </button>
                             <button
                                 onClick={handleSave}
-                                disabled={isSaving || pageLoadFailed || (Boolean(pageIdFromUrl) && isLoadingPage)}
+                                disabled={isSaving || !jsxContent.trim() || (Boolean(pageIdFromUrl) && isLoadingPage)}
                                 style={{
                                     ...buttonStyle,
                                     backgroundColor: "#16a34a",
                                     color: "#fff",
-                                    fontSize: "18px",
-                                    height: "38px",
-                                    maxWidth: "220px",
-                                    opacity: isSaving || pageLoadFailed || (Boolean(pageIdFromUrl) && isLoadingPage) ? 0.7 : 1,
-                                    cursor: isSaving || pageLoadFailed || (Boolean(pageIdFromUrl) && isLoadingPage) ? "wait" : "pointer",
+                                    opacity: isSaving || !jsxContent.trim() || (Boolean(pageIdFromUrl) && isLoadingPage) ? 0.7 : 1,
+                                    cursor: isSaving || !jsxContent.trim() || (Boolean(pageIdFromUrl) && isLoadingPage) ? "wait" : "pointer",
                                 }}
                             >
-                                {pageLoadFailed
-                                    ? "Unavailable"
-                                    : pageIdFromUrl && isLoadingPage
+                                {pageIdFromUrl && isLoadingPage
                                     ? "Loading..."
                                     : isSaving
                                       ? "Saving..."
-                                      : pageIdFromUrl && savedPageId === pageIdFromUrl
-                                        ? "Update"
-                                        : "Save"}
+                                      : savedJsxComponentId
+                                        ? "Update JSX"
+                                        : "Save as JSX"}
                             </button>
                             <button
                                 onClick={handleSaveComponent}
-                                disabled={isSavingComponent || !jsxContent.trim() || pageLoadFailed || (Boolean(pageIdFromUrl) && isLoadingPage)}
+                                disabled={isSavingComponent || (!jsxContent.trim() && !hasBuilderRows) || (Boolean(pageIdFromUrl) && isLoadingPage)}
                                 style={{
                                     ...buttonStyle,
                                     backgroundColor: "#0f766e",
                                     color: "#fff",
-                                    fontSize: "16px",
-                                    height: "38px",
-                                    maxWidth: "230px",
-                                    opacity: isSavingComponent || !jsxContent.trim() || pageLoadFailed || (Boolean(pageIdFromUrl) && isLoadingPage) ? 0.7 : 1,
-                                    cursor: isSavingComponent || !jsxContent.trim() || pageLoadFailed || (Boolean(pageIdFromUrl) && isLoadingPage) ? "wait" : "pointer",
+                                    opacity: isSavingComponent || (!jsxContent.trim() && !hasBuilderRows) || (Boolean(pageIdFromUrl) && isLoadingPage) ? 0.7 : 1,
+                                    cursor: isSavingComponent || (!jsxContent.trim() && !hasBuilderRows) || (Boolean(pageIdFromUrl) && isLoadingPage) ? "wait" : "pointer",
                                 }}
                             >
                                 {isSavingComponent
@@ -372,30 +395,14 @@ function GeneratedProject() {
                                       ? "Update Component"
                                       : "Save as Component"}
                             </button>
-                            {savedComponentId && (
-                                <button
-                                    type="button"
-                                    onClick={() => navigate("/custom-builder")}
-                                    style={{
-                                        ...buttonStyle,
-                                        backgroundColor: "#334155",
-                                        color: "#fff",
-                                        fontSize: "16px",
-                                        height: "38px",
-                                        maxWidth: "180px",
-                                    }}
-                                >
-                                    Open Builder
-                                </button>
-                            )}
                         </div>
                     </div>
                     {(componentSaveMessage || componentSaveError) && (
                         <p
                             role={componentSaveError ? "alert" : "status"}
                             style={{
-                                color: componentSaveError ? "#dc2626" : "#0f766e",
-                                margin: "0 0 12px 2px",
+                                color: componentSaveError ? "#dc2626" : "#16a34a",
+                                margin: "0",
                             }}
                         >
                             {componentSaveError || componentSaveMessage}
@@ -406,7 +413,7 @@ function GeneratedProject() {
                             role={saveError ? "alert" : "status"}
                             style={{
                                 color: saveError ? "#dc2626" : "#16a34a",
-                                margin: "0 0 12px 2px",
+                                margin: "0",
                             }}
                         >
                             {saveError || saveMessage}

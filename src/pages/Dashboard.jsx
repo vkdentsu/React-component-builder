@@ -44,6 +44,7 @@ import { generateJSX } from "../utils/codeGen";
 
 const isDesignConvertedPage = (page) => page.contentJson?.type === 'generated-jsx';
 const isDesignConvertedComponent = (component) =>
+    component.contentJson?.type === 'generated-jsx' ||
     component.contentJson?.rows?.some((row) =>
         row.cols?.some((column) =>
             column.elements?.some((element) => element.type === 'generated-jsx')
@@ -248,14 +249,30 @@ export default function Dashboard({ initialTab = 'dashboard' }) {
                 throw new Error('This component has no saved builder content to show.');
             }
 
+            const baseName = component.contentJson.baseName ||
+                component.name.replace(/(?:JSX|Edit)$/, '') ||
+                component.name;
+            const isJsxComponent = component.contentJson.type === 'generated-jsx' &&
+                typeof component.contentJson.jsx === 'string';
             navigate('/generated', {
                 state: {
-                    pageName: component.name,
-                    generatedJSX: generateJSX(
-                        component.contentJson.rows,
-                        component.name,
-                        component.contentJson.globalFont
-                    ),
+                    pageName: baseName,
+                    generatedJSX: isJsxComponent
+                        ? component.contentJson.jsx
+                        : generateJSX(
+                            component.contentJson.rows,
+                            baseName,
+                            component.contentJson.globalFont
+                        ),
+                    generatedBuilderDocument: {
+                        name: baseName,
+                        rows: component.contentJson.rows,
+                        globalFont: component.contentJson.globalFont || "'Inter', sans-serif",
+                        customFonts: component.contentJson.customFonts || [],
+                        device: component.contentJson.device || "desktop",
+                    },
+                    savedJsxComponentId: isJsxComponent ? component.id : null,
+                    savedComponentId: isJsxComponent ? null : component.id,
                 },
             });
         } catch (err) {

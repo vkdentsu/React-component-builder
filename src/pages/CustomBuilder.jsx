@@ -177,7 +177,11 @@ export default function CustomBuilder() {
 
     initializedGeneratedLocationRef.current = location.key;
     try {
-      openAiBuilderDocument(generatedDocument, location.state?.aiCreationPrompt || '');
+      openAiBuilderDocument(
+        generatedDocument,
+        location.state?.aiCreationPrompt || '',
+        location.state?.savedComponentId || null,
+      );
       navigate(`${location.pathname}${location.search}${location.hash}`, {
         replace: true,
         state: null,
