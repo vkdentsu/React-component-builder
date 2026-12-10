@@ -2,6 +2,7 @@ export const DEFAULT_THEME_TOKENS = {
   colors: {
     primary: '#2563eb',
     secondary: '#7c3aed',
+    accent: '#06b6d4',
     background: '#ffffff',
     surface: '#f8fafc',
     text: '#0f172a',
@@ -109,18 +110,27 @@ export const DEFAULT_THEME_TOKENS = {
       borderWidth: '0px',
       shadow: 'none',
       hoverScale: '1.02',
+      hoverEffect: 'scale',
+      transitionDuration: '150ms',
     },
     card: {
       borderRadius: '12px',
       padding: '20px',
       borderWidth: '1px',
       shadow: 'sm',
+      hoverEffect: 'none',
     },
     input: {
       borderRadius: '6px',
       paddingX: '12px',
       paddingY: '8px',
       borderWidth: '1px',
+    },
+    form: {
+      gap: '16px',
+      padding: '24px',
+      borderRadius: '12px',
+      labelWeight: 500,
     },
   },
   customCss: '',
@@ -410,6 +420,7 @@ export function normalizeThemeConfig(config) {
       button: { ...DEFAULT_THEME_TOKENS.components.button, ...asRecord(asRecord(config.components).button) },
       card: { ...DEFAULT_THEME_TOKENS.components.card, ...asRecord(asRecord(config.components).card) },
       input: { ...DEFAULT_THEME_TOKENS.components.input, ...asRecord(asRecord(config.components).input) },
+      form: { ...DEFAULT_THEME_TOKENS.components.form, ...asRecord(asRecord(config.components).form) },
     },
     customCss: typeof config.customCss === 'string' ? config.customCss : '',
     configGroups: groups,
@@ -464,6 +475,7 @@ export function tokensToCssVars(tokens) {
   const vars = {
     '--theme-primary': normalized.colors.primary,
     '--theme-secondary': normalized.colors.secondary,
+    '--theme-accent': normalized.colors.accent || normalized.colors.secondary,
     '--theme-bg': normalized.colors.background,
     '--theme-background': normalized.colors.background,
     '--theme-surface': normalized.colors.surface,
@@ -524,6 +536,9 @@ export function tokensToCssVars(tokens) {
   Object.entries(normalized.components.input).forEach(([key, value]) => {
     vars[`--theme-input-${normalizeKey(key)}`] = value;
   });
+  Object.entries(normalized.components.form || {}).forEach(([key, value]) => {
+    vars[`--theme-form-${normalizeKey(key)}`] = typeof value === 'number' ? String(value) : value;
+  });
   Object.entries(normalized.typography.sizes).forEach(([key, value]) => {
     vars[`--theme-font-size-${normalizeKey(key)}`] = value;
   });
@@ -558,6 +573,7 @@ export function resolveColor(value, defaultToken = '') {
   const tokenMap = {
     primary: 'var(--theme-primary)',
     secondary: 'var(--theme-secondary)',
+    accent: 'var(--theme-accent)',
     background: 'var(--theme-bg)',
     bg: 'var(--theme-bg)',
     surface: 'var(--theme-surface)',

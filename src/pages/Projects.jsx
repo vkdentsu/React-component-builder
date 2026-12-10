@@ -9,6 +9,7 @@ import {
   Plus,
   RefreshCw,
   Rocket,
+  Palette,
   X,
 } from 'lucide-react';
 import useBuilderStore, { createPageTemplateRows, PAGE_TEMPLATES } from '../store/builderStore';
@@ -45,6 +46,8 @@ export default function Projects({ embedded = false }) {
   const [pageSlug, setPageSlug] = useState('');
   const [pageThemeId, setPageThemeId] = useState('');
   const [pageTemplateId, setPageTemplateId] = useState('');
+  const [globalThemeId, setGlobalThemeId] = useState('');
+  const [applyingTheme, setApplyingTheme] = useState(false);
 
   const availableThemes = useMemo(
     () => mergeThemes(themes, BUILT_IN_PRESET_THEMES),
@@ -171,6 +174,33 @@ export default function Projects({ embedded = false }) {
     }
   };
 
+  const handleApplyGlobalTheme = async () => {
+    if (!project) return;
+    const selectedId = globalThemeId || defaultThemeId || availableThemes[0]?.id;
+    if (!selectedId) return;
+    setApplyingTheme(true);
+    setError('');
+    try {
+      const resolvedThemeId = await ensureUserTheme(selectedId, availableThemes);
+      const response = await authenticatedFetch(`/api/projects/${encodeURIComponent(project.id)}/apply-theme`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ themeId: resolvedThemeId }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error?.message || 'Could not apply theme to project pages.');
+      }
+      const updatedCount = result.data?.updatedPagesCount ?? 0;
+      await loadProject();
+      showToast(`Applied theme to ${updatedCount} project page${updatedCount === 1 ? '' : 's'}.`);
+    } catch (applyError) {
+      setError(applyError.message || 'Could not apply theme to project pages.');
+    } finally {
+      setApplyingTheme(false);
+    }
+  };
+
   const handleDeploy = async () => {
     if (!project) return;
     if (!vercelConnected) {
@@ -289,9 +319,34 @@ export default function Projects({ embedded = false }) {
             )}
 
             <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-              <div className="border-b border-slate-100 px-5 py-4">
-                <h2 className="font-semibold">Project pages</h2>
-                <p className="mt-1 text-xs text-slate-500">Every page in this list is included when you deploy the project.</p>
+              <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="font-semibold">Project pages</h2>
+                  <p className="mt-1 text-xs text-slate-500">Every page in this list is included when you deploy the project.</p>
+                </div>
+                {project.pages?.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      aria-label="Select global project theme"
+                      value={globalThemeId || defaultThemeId || availableThemes[0]?.id || ''}
+                      onChange={(e) => setGlobalThemeId(e.target.value)}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-blue-500 focus:outline-none"
+                    >
+                      {availableThemes.map((t) => (
+                        <option key={t.id} value={t.id}>{t.name}</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={handleApplyGlobalTheme}
+                      disabled={applyingTheme}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                    >
+                      <Palette size={13} className="text-blue-600" />
+                      {applyingTheme ? 'Applying...' : 'Apply to all pages'}
+                    </button>
+                  </div>
+                )}
               </div>
               {project.pages?.length ? (
                 <div className="divide-y divide-slate-100">

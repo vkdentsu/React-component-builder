@@ -35,7 +35,7 @@ function styleRule(group) {
   return `${selector} {\n${declarations.map((option) => `  ${option.property}: ${option.value};`).join('\n')}\n}`;
 }
 
-export default function ThemePreview({ tokens }) {
+export default function ThemePreview({ tokens, fullWidth = false }) {
   const { colors, typography, spacing, borderRadius, shadows = {}, components = {} } = tokens;
   const fontFamily = typography.fonts?.primary || typography.fontFamily || 'Inter';
   const configStyles = tokens.configStyles || [];
@@ -45,7 +45,7 @@ export default function ThemePreview({ tokens }) {
   const cardShadow = shadows[cardComp.shadow] || cardComp.shadow || shadows.sm || 'none';
   const btnShadow = shadows[btnComp.shadow] || btnComp.shadow || 'none';
   return (
-    <aside className="flex min-h-0 min-w-0 flex-col overflow-y-auto border-t border-slate-200 bg-slate-50/70 lg:w-[40%] lg:border-l lg:border-t-0">
+    <aside className={`flex min-h-0 min-w-0 flex-col overflow-y-auto border-t border-slate-200 bg-slate-50/70 ${fullWidth ? 'w-full border-t-0' : 'lg:w-[40%] lg:border-l lg:border-t-0'}`}>
       <div className="shrink-0 border-b border-slate-200 bg-white px-5 py-4">
         <h3 className="text-sm font-semibold text-slate-900">Theme Preview</h3>
         <p className="mt-0.5 text-xs text-slate-500">Updates as you edit your configuration.</p>
@@ -72,7 +72,7 @@ export default function ThemePreview({ tokens }) {
           <article className="space-y-3 border p-4" style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: cardComp.borderWidth || '1px', borderRadius: cardComp.borderRadius || borderRadius.md, padding: cardComp.padding || spacing.componentGap, boxShadow: cardShadow }}>
             <div className="flex items-start justify-between gap-2">
               <div><h2 style={textStyle(typography, 'h3', 'heading')}>Content Card</h2><p className="mt-1" style={{ ...textStyle(typography, 'paragraph', 'body'), color: colors.textMuted }}>A reusable surface with clear hierarchy and comfortable spacing.</p></div>
-              <span className="rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-medium text-emerald-700" style={{ borderRadius: borderRadius.full }}>Active</span>
+              <span className="rounded-full px-2 py-1 text-[10px] font-medium text-white" style={{ backgroundColor: colors.accent || colors.secondary || colors.primary, borderRadius: borderRadius.full }}>Active</span>
             </div>
             <div className="flex flex-wrap gap-2">
               <button type="button" className="px-3 py-2 text-white" style={{ backgroundColor: colors.primary, border: `${btnComp.borderWidth || '0px'} solid ${colors.primary}`, borderRadius: btnComp.borderRadius || borderRadius.md, padding: `${btnComp.paddingY || '8px'} ${btnComp.paddingX || '14px'}`, boxShadow: btnShadow, ...textStyle(typography, 'primaryButton', 'button') }}>Primary Button</button>
