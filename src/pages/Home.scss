@@ -44,6 +44,7 @@ html {
       display: flex;
       flex-wrap: wrap;
       justify-content: flex-end;
+      align-items: center;
       gap: 12px 20px;
 
       a {
@@ -55,6 +56,100 @@ html {
 
         &:hover {
           color: $color-blue;
+        }
+      }
+
+      .profileMenu {
+        position: relative;
+
+        .profileIcon {
+          width: 40px;
+          height: 40px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          border: 1px solid #dbe4f0;
+          border-radius: 50%;
+          background: #f8fafc;
+          color: $color-navy;
+          cursor: pointer;
+          font-family: inherit;
+
+          &:hover {
+            background: #eef4ff;
+            border-color: rgba(47, 107, 255, 0.35);
+            color: $color-blue;
+          }
+
+          &:focus-visible {
+            outline: 3px solid $color-turquoise;
+            outline-offset: 3px;
+          }
+        }
+
+        .profileDropdown {
+          position: absolute;
+          top: calc(100% + 10px);
+          right: 0;
+          width: 260px;
+          overflow: hidden;
+          border: 1px solid #e2e8f0;
+          border-radius: 12px;
+          background: $color-white;
+          box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+          z-index: 20;
+
+          .profileEmail {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 12px 14px;
+            border-bottom: 1px solid #edf2f7;
+
+            span {
+              color: #94a3b8;
+              font-size: 11px;
+              line-height: 1.4;
+            }
+
+            strong {
+              overflow-wrap: anywhere;
+              color: $color-navy;
+              font-size: 13px;
+              line-height: 1.4;
+            }
+          }
+
+          .profileMenuItem {
+            width: 100%;
+            min-height: 40px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 14px;
+            border: 0;
+            background: transparent;
+            color: #475569;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            text-align: left;
+            cursor: pointer;
+
+            &:hover {
+              background: #f8fafc;
+              color: $color-navy;
+            }
+
+            &.logout {
+              border-top: 1px solid #edf2f7;
+              color: #e11d48;
+
+              &:hover {
+                background: #fff1f2;
+              }
+            }
+          }
         }
       }
     }
