@@ -13,6 +13,7 @@ import {
   ResponsiveFontWeightControl,
   ResponsiveLineHeightControl,
 } from './ResponsiveTypographyControls';
+import { ANIMATION_OPTIONS } from '../utils/componentAnimations';
 
 /* ── Primitive UI controls ─────────────────────────────────────────── */
 const Section = ({ title, children }) => (
@@ -378,6 +379,8 @@ function ImageProps({ el, update }) {
         <Field label="Alt text"><Inp value={el.alt} onChange={(v) => update({ alt: v })} /></Field>
       </Section>
       <Section title="Style">
+        <Field label="Width (%)"><Inp type="number" value={el.width ?? 100} onChange={(v) => update({ width: Math.max(1, Math.min(100, Number(v) || 100)) })} min={1} max={100} /></Field>
+        <Field label="Height (px, optional)"><Inp type="number" value={el.height} onChange={(v) => update({ height: v === '' ? '' : Math.max(1, Number(v) || 1) })} min={1} placeholder="Auto" /></Field>
         <Field label="Rounded">
           <Sel value={el.rounded} onChange={(v) => update({ rounded: v })}
             options={[{value:'none',label:'None'},{value:'sm',label:'Small'},{value:'md',label:'Medium'},{value:'lg',label:'Large'},{value:'full',label:'Circle'}]} />
@@ -387,6 +390,97 @@ function ImageProps({ el, update }) {
             options={[{value:'cover',label:'Cover'},{value:'contain',label:'Contain'},{value:'fill',label:'Fill'}]} />
         </Field>
       </Section>
+      <AnimationProps el={el} update={update} />
+    </>
+  );
+}
+
+function AnimationProps({ el, update }) {
+  return (
+    <Section title="Entrance animation">
+      <Field label="Effect">
+        <Sel value={el.animation || 'none'} onChange={(v) => update({ animation: v })} options={ANIMATION_OPTIONS} />
+      </Field>
+      {el.animation && el.animation !== 'none' && (
+        <>
+          <Field label="Duration (seconds)"><Inp type="number" value={el.animationDuration ?? 0.6} onChange={(v) => update({ animationDuration: Math.max(0.1, Math.min(10, Number(v) || 0.1)) })} min={0.1} max={10} /></Field>
+          <Field label="Delay (seconds)"><Inp type="number" value={el.animationDelay ?? 0} onChange={(v) => update({ animationDelay: Math.max(0, Math.min(10, Number(v) || 0)) })} min={0} max={10} /></Field>
+        </>
+      )}
+    </Section>
+  );
+}
+
+function ImageTextProps({ el, update }) {
+  return (
+    <>
+      <Section title="Image">
+        <Field label="Image"><ImageUploadField value={el.src} onChange={(v) => update({ src: v })} placeholder="https://image.jpg" /></Field>
+        <Field label="Alt text"><Inp value={el.alt} onChange={(v) => update({ alt: v })} /></Field>
+        <Field label="Image position">
+          <Sel value={el.imagePosition || 'left'} onChange={(v) => update({ imagePosition: v })} options={[{ value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }]} />
+        </Field>
+        <Field label="Object fit">
+          <Sel value={el.objectFit || 'cover'} onChange={(v) => update({ objectFit: v })} options={[{ value: 'cover', label: 'Cover' }, { value: 'contain', label: 'Contain' }, { value: 'fill', label: 'Fill' }]} />
+        </Field>
+      </Section>
+      <Section title="Content">
+        <Field label="Heading"><Inp value={el.title} onChange={(v) => update({ title: v })} /></Field>
+        <Field label="Text"><Textarea value={el.text} onChange={(v) => update({ text: v })} rows={4} /></Field>
+      </Section>
+      <Section title="Style">
+        <Field label="Background"><ColorPicker value={el.bg} onChange={(v) => update({ bg: v })} /></Field>
+        <Field label="Text color"><ColorPicker value={el.color} onChange={(v) => update({ color: v })} /></Field>
+      </Section>
+      <AnimationProps el={el} update={update} />
+    </>
+  );
+}
+
+function CarouselProps({ el, update }) {
+  const slides = Array.isArray(el.slides) ? el.slides : [];
+  const updateSlide = (index, patch) => {
+    update({ slides: slides.map((slide, slideIndex) => slideIndex === index ? { ...slide, ...patch } : slide) });
+  };
+  const addSlide = () => update({
+    slides: [...slides, { image: '', alt: `Slide ${slides.length + 1}`, title: `Slide ${slides.length + 1}`, text: '' }],
+  });
+  const removeSlide = (index) => update({ slides: slides.filter((_, slideIndex) => slideIndex !== index) });
+
+  return (
+    <>
+      <Section title="Slides">
+        {slides.map((slide, index) => (
+          <div key={index} className="rounded-lg border border-gray-200 p-2.5">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-[11px] font-medium text-gray-600">Slide {index + 1}</span>
+              <button type="button" onClick={() => removeSlide(index)} aria-label={`Remove slide ${index + 1}`} className="rounded p-1 text-gray-400 hover:bg-rose-50 hover:text-rose-600">
+                Remove
+              </button>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Field label="Image"><ImageUploadField value={slide.image} onChange={(v) => updateSlide(index, { image: v })} placeholder="https://image.jpg" /></Field>
+              <Field label="Alt text"><Inp value={slide.alt} onChange={(v) => updateSlide(index, { alt: v })} /></Field>
+              <Field label="Heading"><Inp value={slide.title} onChange={(v) => updateSlide(index, { title: v })} /></Field>
+              <Field label="Description"><Textarea value={slide.text} onChange={(v) => updateSlide(index, { text: v })} rows={2} /></Field>
+            </div>
+          </div>
+        ))}
+        <button type="button" onClick={addSlide} className="rounded-md border border-dashed border-blue-300 px-3 py-2 text-xs font-medium text-blue-700 hover:bg-blue-50">
+          Add slide
+        </button>
+      </Section>
+      <Section title="Controls">
+        <Toggle checked={el.showArrows !== false} onChange={(v) => update({ showArrows: v })} label="Show arrows" />
+        <Toggle checked={el.showDots !== false} onChange={(v) => update({ showDots: v })} label="Show pagination dots" />
+        <Toggle checked={!!el.autoPlay} onChange={(v) => update({ autoPlay: v })} label="Auto play" />
+        {el.autoPlay && <Field label="Autoplay interval (seconds)"><Inp type="number" value={el.interval ?? 5} onChange={(v) => update({ interval: Math.max(1, Math.min(60, Number(v) || 1)) })} min={1} max={60} /></Field>}
+        <Field label="Slide transition">
+          <Sel value={el.transition || 'slide'} onChange={(v) => update({ transition: v })} options={[{ value: 'slide', label: 'Slide' }, { value: 'fade', label: 'Fade' }]} />
+        </Field>
+        <Field label="Transition speed (seconds)"><Inp type="number" value={el.transitionDuration ?? 0.5} onChange={(v) => update({ transitionDuration: Math.max(0.1, Math.min(3, Number(v) || 0.1)) })} min={0.1} max={3} /></Field>
+      </Section>
+      <AnimationProps el={el} update={update} />
     </>
   );
 }
@@ -1609,6 +1703,8 @@ const PANELS = {
   heading:   HeadingProps,
   input:     InputProps,
   image:     ImageProps,
+  'image-text': ImageTextProps,
+  carousel:  CarouselProps,
   card:      CardProps,
   badge:     BadgeProps,
   alert: AlertProps,

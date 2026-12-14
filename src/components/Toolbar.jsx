@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Monitor, Tablet, Smartphone, Trash2, Code2, Undo2, Redo2, Eye, Upload, FileJson, ArrowLeft, Save, Globe, ExternalLink, ChevronDown, Pencil, Check, X } from 'lucide-react';
+import { Monitor, Tablet, Smartphone, Trash2, Code2, Undo2, Redo2, Eye, Upload, FileJson, ArrowLeft, Save, Globe, ExternalLink, ChevronDown, Pencil, Check, X, RefreshCw } from 'lucide-react';
 import useBuilderStore from '../store/builderStore';
 import DocumentSwitcher from './DocumentSwitcher';
 
@@ -24,6 +24,8 @@ export default function Toolbar({
   isSaving,
   pageMeta,
   onPublishPage,
+  onRepublishPage,
+  isRepublishingPage = false,
   onChangeToDraft,
   onOpenPublishedUrl,
   isPublishingPage,
@@ -244,33 +246,47 @@ export default function Toolbar({
 
         {/* 2. Publish / Unpublish */}
         {onPublishPage && (
-          <button
-            type="button"
-            onClick={() => {
-              if (isPublished) {
-                if (onChangeToDraft) onChangeToDraft(false);
-              } else {
-                onPublishPage(false);
-              }
-            }}
-            disabled={isPublishingPage || isSaving}
-            title={isPublished ? 'Unpublish this page' : 'Publish this page'}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 shadow-2xs ${isPublished
-              ? 'bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200'
-              : 'bg-emerald-600 hover:bg-emerald-700 text-white'
-              }`}
-          >
-            <Globe size={13} className="shrink-0" />
-            <span>
-              {isPublishingPage
-                ? isPublished
-                  ? 'Unpublishing...'
-                  : 'Publishing...'
-                : isPublished
-                  ? 'Unpublish'
-                  : 'Publish'}
-            </span>
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                if (isPublished) {
+                  if (onChangeToDraft) onChangeToDraft(false);
+                } else {
+                  onPublishPage(false);
+                }
+              }}
+              disabled={isPublishingPage || isSaving}
+              title={isPublished ? 'Unpublish this page' : 'Publish this page'}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 shadow-2xs ${isPublished
+                ? 'bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200'
+                : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                }`}
+            >
+              <Globe size={13} className="shrink-0" />
+              <span>
+                {isPublishingPage && !isRepublishingPage
+                  ? isPublished
+                    ? 'Unpublishing...'
+                    : 'Publishing...'
+                  : isPublished
+                    ? 'Unpublish'
+                    : 'Publish'}
+              </span>
+            </button>
+            {isPublished && onRepublishPage && (
+              <button
+                type="button"
+                onClick={onRepublishPage}
+                disabled={isPublishingPage || isSaving}
+                title="Save and republish the latest page changes"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700 shadow-2xs transition-colors hover:bg-blue-100 disabled:opacity-50"
+              >
+                <RefreshCw size={13} className={`shrink-0 ${isRepublishingPage ? 'animate-spin' : ''}`} />
+                <span>{isRepublishingPage ? 'Republishing...' : 'Republish'}</span>
+              </button>
+            )}
+          </>
         )}
 
         {/* 3. Open Page */}

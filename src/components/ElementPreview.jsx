@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import RowsCanvas from './RowsCanvas';
 import useBuilderStore from '../store/builderStore';
 import { getResponsiveTypographyClassName, getResponsiveTypographyClasses, getResponsiveTypographyStyles } from '../utils/responsiveTypography';
 import { resolveColor, resolveRadius } from '../utils/themeDefaults';
-import { ChevronDown, Menu, X, Lock, Mail, User, Eye, EyeOff, Type, Phone } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Menu, X, Lock, Mail, User, Eye, EyeOff, Type, Phone } from 'lucide-react';
 import { getFooterColors, getFooterNavigationGroups, normalizeFooterHref, parseFooterSocialLinks } from '../utils/footerUtils';
 import GeneratedJsxPreview from './GeneratedJsxPreview';
+import { COMPONENT_ANIMATION_CSS, getComponentAnimationStyle } from '../utils/componentAnimations';
 
 const roundedCls = { none: '', sm: 'rounded-sm', md: 'rounded-md', lg: 'rounded-lg', full: 'rounded-full' };
 
@@ -669,6 +670,111 @@ function HeroPreview({ el, device }) {
   );
 }
 
+function ImageTextPreview({ el, device }) {
+  const imagePosition = el.imagePosition === 'right';
+  return (
+    <section
+      className={`flex w-full flex-col overflow-hidden rounded-xl md:flex-row ${imagePosition ? 'md:flex-row-reverse' : ''}`}
+      style={{ backgroundColor: resolveColor(el.bg, 'var(--theme-surface)'), color: resolveColor(el.color, 'var(--theme-text)'), ...getComponentAnimationStyle(el) }}
+    >
+      <img
+        src={el.src}
+        alt={el.alt || ''}
+        className="h-56 w-full object-cover md:h-auto md:w-2/5"
+        style={{ objectFit: el.objectFit || 'cover' }}
+      />
+      <div className={`flex flex-1 flex-col justify-center gap-4 p-6 md:p-10 ${device === 'mobile' ? 'text-center' : ''}`}>
+        <h2 className="m-0 text-2xl font-bold leading-tight md:text-3xl">{el.title}</h2>
+        <p className="m-0 whitespace-pre-line leading-relaxed opacity-80">{el.text}</p>
+      </div>
+      {el.animation && el.animation !== 'none' && <style>{COMPONENT_ANIMATION_CSS}</style>}
+    </section>
+  );
+}
+
+function CarouselPreview({ el, device }) {
+  const slides = Array.isArray(el.slides)
+    ? el.slides.filter((slide) => slide && typeof slide === 'object')
+    : [];
+  const [activeIndex, setActiveIndex] = useState(0);
+  const duration = Math.max(0.1, Math.min(Number(el.transitionDuration) || 0.5, 3));
+  const safeIndex = slides.length ? activeIndex % slides.length : 0;
+  const goTo = (index) => setActiveIndex((index + slides.length) % slides.length);
+
+  useEffect(() => {
+    if (!el.autoPlay || slides.length < 2) return undefined;
+    const timer = window.setInterval(
+      () => setActiveIndex((index) => (index + 1) % slides.length),
+      Math.max(1, Math.min(Number(el.interval) || 5, 60)) * 1000
+    );
+    return () => window.clearInterval(timer);
+  }, [el.autoPlay, el.interval, slides.length]);
+
+  if (!slides.length) {
+    return <div className="rounded-lg border border-dashed border-gray-300 p-8 text-center text-sm text-gray-400">Add slides in the properties panel.</div>;
+  }
+
+  const activeSlide = slides[safeIndex] || slides[0];
+  const carouselId = `carousel-${String(el.id || 'preview').replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+  const transitionStyle = el.transition === 'fade'
+    ? { animation: `cbCarouselFade ${duration}s ease both` }
+    : {};
+
+  return (
+    <section
+      id={carouselId}
+      aria-label="Image carousel"
+      aria-roledescription="carousel"
+      data-carousel-id={carouselId}
+      className="relative w-full overflow-hidden rounded-xl bg-white"
+      style={{ ...getComponentAnimationStyle(el) }}
+    >
+      {el.transition === 'fade' ? (
+        <article id={`${carouselId}-slide-${safeIndex + 1}`} key={safeIndex} className="cb-carousel-motion w-full" style={transitionStyle}>
+          <img src={activeSlide.image || 'https://placehold.co/1200x520/e2e8f0/64748b?text=Add+an+image'} alt={activeSlide.alt || ''} className="w-full object-cover" style={{ height: device === 'mobile' ? 190 : 320 }} />
+          <div key={`${carouselId}-content-${safeIndex}`} className="px-5 py-4" style={getComponentAnimationStyle(el)}>
+            {activeSlide.title && <h3 className="m-0 text-lg font-semibold text-gray-900">{activeSlide.title}</h3>}
+            {activeSlide.text && <p className="mb-0 mt-1 text-sm leading-relaxed text-gray-600">{activeSlide.text}</p>}
+          </div>
+        </article>
+      ) : (
+        <div
+          className="cb-carousel-motion flex"
+          style={{ width: `${slides.length * 100}%`, transform: `translateX(-${safeIndex * (100 / slides.length)}%)`, transition: `transform ${duration}s ease` }}
+        >
+          {slides.map((slide, index) => (
+            <article id={`${carouselId}-slide-${index + 1}`} key={`${index}-${slide.image || ''}`} className="shrink-0" style={{ width: `${100 / slides.length}%` }}>
+              <img src={slide.image || 'https://placehold.co/1200x520/e2e8f0/64748b?text=Add+an+image'} alt={slide.alt || ''} className="w-full object-cover" style={{ height: device === 'mobile' ? 190 : 320 }} />
+              <div key={index === safeIndex ? `${carouselId}-content-${safeIndex}` : undefined} className="px-5 py-4" style={index === safeIndex ? getComponentAnimationStyle(el) : undefined}>
+                {slide.title && <h3 className="m-0 text-lg font-semibold text-gray-900">{slide.title}</h3>}
+                {slide.text && <p className="mb-0 mt-1 text-sm leading-relaxed text-gray-600">{slide.text}</p>}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+      {slides.length > 1 && el.showArrows !== false && (
+        <>
+          <button type="button" aria-label="Previous slide" onClick={(event) => { event.stopPropagation(); goTo(activeIndex - 1); }} className="absolute left-3 top-1/3 grid h-9 w-9 place-items-center rounded-full bg-black/50 text-white hover:bg-black/70">
+            <ChevronLeft size={18} />
+          </button>
+          <button type="button" aria-label="Next slide" onClick={(event) => { event.stopPropagation(); goTo(activeIndex + 1); }} className="absolute right-3 top-1/3 grid h-9 w-9 place-items-center rounded-full bg-black/50 text-white hover:bg-black/70">
+            <ChevronRight size={18} />
+          </button>
+        </>
+      )}
+      {slides.length > 1 && el.showDots !== false && (
+        <div className="flex justify-center gap-2 pb-3" role="group" aria-label="Choose carousel slide">
+          {slides.map((_, index) => (
+            <button key={index} type="button" aria-label={`Go to slide ${index + 1}`} aria-current={index === activeIndex} onClick={(event) => { event.stopPropagation(); goTo(index); }} className={`h-2.5 w-2.5 rounded-full ${index === activeIndex ? 'bg-blue-600' : 'bg-gray-300 hover:bg-gray-400'}`} />
+          ))}
+        </div>
+      )}
+      {(el.animation && el.animation !== 'none') || el.transition === 'fade' ? <style>{COMPONENT_ANIMATION_CSS}</style> : null}
+    </section>
+  );
+}
+
 /* ── Main export ─────────────────────────────────────────────────────── */
 export default function ElementPreview({ el, device, publishedPages, draftPages, onNavigatePublished }) {
   const hideOn = el.hideOn || {};
@@ -845,14 +951,25 @@ export default function ElementPreview({ el, device, publishedPages, draftPages,
       );
       }
 
-    case 'image':
+    case 'image': {
+      const animationStyle = getComponentAnimationStyle(el);
       return (
-        <img src={el.src} alt={el.alt}
-          className="w-full object-cover"
-          style={{ pointerEvents: 'none', borderRadius: resolveRadius(el.rounded, 'var(--theme-radius-md)') }}
-          onError={(e) => { e.target.src = 'https://placehold.co/400x200/f3f4f6/9ca3af?text=Image'; }}
-        />
+        <>
+          {Object.keys(animationStyle).length > 0 && <style>{COMPONENT_ANIMATION_CSS}</style>}
+          <img src={el.src} alt={el.alt}
+            className="object-cover"
+            style={{ pointerEvents: 'none', width: `${el.width || 100}%`, height: el.height ? `${el.height}px` : 'auto', objectFit: el.objectFit || 'cover', borderRadius: resolveRadius(el.rounded, 'var(--theme-radius-md)'), ...animationStyle }}
+            onError={(e) => { e.target.src = 'https://placehold.co/400x200/f3f4f6/9ca3af?text=Image'; }}
+          />
+        </>
       );
+    }
+
+    case 'image-text':
+      return <ImageTextPreview el={el} device={device} />;
+
+    case 'carousel':
+      return <CarouselPreview el={el} device={device} />;
 
     case 'card': {
   const titleTypography = getResponsiveTypographyStyles(
