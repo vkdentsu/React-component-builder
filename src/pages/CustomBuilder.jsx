@@ -35,7 +35,11 @@ import { loadGoogleFont } from "../utils/loadGoogleFont";
 import { authenticatedFetch } from '../utils/api';
 import { ensureUserTheme } from '../utils/ensureUserTheme';
 import { generateJSX } from '../utils/codeGen';
-import { deployProjectToVercel } from '../utils/projectDeployment';
+import {
+  deployProjectToVercel,
+  getProjectDeploymentStatus,
+  getVercelDeploymentLogs,
+} from '../utils/projectDeployment';
 import { hasUnexpiredAuthToken } from '../utils/auth';
 import { tokensToCssRules, tokensToCssString } from '../utils/themeDefaults';
 
@@ -63,6 +67,16 @@ function isPublishingResult(value) {
     && (deployment.deploymentUrl === null || isHttpsUrl(deployment.deploymentUrl))
     && typeof deployment.deploymentState === 'string';
 }
+
+const ACTIVE_DEPLOYMENT_STATES = new Set([
+  'QUEUED',
+  'INITIALIZING',
+  'BUILDING',
+  'ANALYZING',
+  'UPLOADING',
+  'DEPLOYING',
+  'FINALIZING',
+]);
 
 async function savePublishingResult(documentId, publishingResult) {
   const response = await authenticatedFetch(
@@ -104,6 +118,14 @@ export default function CustomBuilder() {
   const [toast, setToast] = useState(null);
   const [integrationConnections, setIntegrationConnections] = useState({ vercel: null });
   const [isDeploying, setIsDeploying] = useState(false);
+  const [deploymentStatusError, setDeploymentStatusError] = useState('');
+  const [deploymentAttemptError, setDeploymentAttemptError] = useState('');
+  const [deploymentLogsOpen, setDeploymentLogsOpen] = useState(false);
+  const [deploymentLogsLoading, setDeploymentLogsLoading] = useState(false);
+  const [deploymentLogsError, setDeploymentLogsError] = useState('');
+  const [deploymentLogsCopyError, setDeploymentLogsCopyError] = useState('');
+  const [deploymentLogs, setDeploymentLogs] = useState('');
+  const [deploymentLogsCopied, setDeploymentLogsCopied] = useState(false);
   const loadedPublishingResultsRef = useRef(new Set());
   const initializedGeneratedLocationRef = useRef(null);
   const showToast = useCallback((message, type = 'success') => {
@@ -170,6 +192,11 @@ export default function CustomBuilder() {
       || isHttpsUrl(savedPublishingResults.deployment.deploymentUrl))
     ? savedPublishingResults.deployment
     : null;
+  const deploymentState = String(deployment?.deploymentState || '').toUpperCase();
+  const deploymentInProgress = ACTIVE_DEPLOYMENT_STATES.has(deploymentState);
+  const deploymentFailed = ['ERROR', 'CANCELED', 'CANCELLED'].includes(deploymentState);
+  const deploymentNeedsRefresh = deploymentInProgress
+    || (deploymentFailed && deployment?.deploymentLogsChecked !== true);
 
   useEffect(() => {
     const generatedDocument = location.state?.generatedBuilderDocument;
@@ -250,6 +277,58 @@ export default function CustomBuilder() {
     };
   }, [activeDocId, isGuestMode, savedPublishingResults, setPublishingResults, showToast]);
 
+  useEffect(() => {
+    if (isGuestMode || !activeDocId || !deployment?.deploymentId || !deploymentNeedsRefresh) return undefined;
+
+    let cancelled = false;
+    let timeoutId;
+    const checkStatus = async () => {
+      try {
+        let latestDeployment;
+        if (pageMeta?.projectId) {
+          latestDeployment = await getProjectDeploymentStatus(pageMeta.projectId);
+        } else {
+          const response = await authenticatedFetch(
+            `/api/integrations/publishing-results/${encodeURIComponent(activeDocId)}?refresh=true`,
+            { cache: 'no-store' },
+          );
+          const result = await response.json();
+          if (!response.ok) {
+            throw new Error(result.error?.message || 'Could not refresh the Vercel deployment status.');
+          }
+          if (!isPublishingResult(result.data)) {
+            throw new Error('No saved Vercel deployment was found to check.');
+          }
+          latestDeployment = result.data.deployment;
+        }
+
+        if (cancelled) return;
+        setDeploymentStatusError('');
+        setPublishingResults(activeDocId, { deployment: latestDeployment });
+        if (ACTIVE_DEPLOYMENT_STATES.has(String(latestDeployment.deploymentState || '').toUpperCase())) {
+          timeoutId = window.setTimeout(checkStatus, 5000);
+        }
+      } catch (statusError) {
+        if (cancelled) return;
+        setDeploymentStatusError(statusError.message || 'Could not refresh the Vercel deployment status.');
+        timeoutId = window.setTimeout(checkStatus, 10000);
+      }
+    };
+
+    timeoutId = window.setTimeout(checkStatus, 3000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+    };
+  }, [
+    activeDocId,
+    deployment?.deploymentId,
+    deploymentNeedsRefresh,
+    isGuestMode,
+    pageMeta?.projectId,
+    setPublishingResults,
+  ]);
+
   const handleDeployToVercel = async () => {
     if (!integrationConnections.vercel) {
       showToast('Add a Vercel token under Dashboard > Settings first.', 'error');
@@ -261,6 +340,8 @@ export default function CustomBuilder() {
     }
 
     setIsDeploying(true);
+    setDeploymentAttemptError('');
+    setDeploymentStatusError('');
     setToast(null);
     try {
       if (pageMeta?.projectId) {
@@ -281,9 +362,9 @@ export default function CustomBuilder() {
           themeCss,
         );
         setPublishingResults(activeDocId, { deployment: result });
-        showToast(result.deploymentUrl
-          ? `Project deployment ready: ${result.deploymentUrl}`
-          : 'Project deployment started. Check the Vercel dashboard for its status.');
+        showToast(result.deploymentState === 'READY'
+          ? `Project deployment ready: ${result.deploymentUrl || 'deployment succeeded'}`
+          : 'Project deployment started. Status will update in the builder.');
         return;
       }
 
@@ -311,16 +392,48 @@ export default function CustomBuilder() {
       setPublishingResults(activeDocument.id, publishingResult);
       try {
         await savePublishingResult(activeDocument.id, publishingResult);
-        showToast(result.data.deploymentUrl
-          ? `Deployment ready: ${result.data.deploymentUrl}`
-          : 'Deployment started. Check the Vercel dashboard for its status.');
+        showToast(result.data.deploymentState === 'READY'
+          ? `Deployment ready: ${result.data.deploymentUrl || 'deployment succeeded'}`
+          : 'Deployment started. Status will update in the builder.');
       } catch (error) {
         showToast(`Deployment started, but could not save its link to the database: ${error.message}`, 'error');
       }
     } catch (error) {
+      setDeploymentAttemptError(error.message || 'Could not deploy to Vercel.');
       showToast(error.message || 'Could not deploy to Vercel.', 'error');
     } finally {
       setIsDeploying(false);
+    }
+  };
+
+  const handleOpenDeploymentLogs = async () => {
+    if (!deployment?.deploymentId || deploymentLogsLoading) return;
+    setDeploymentLogsOpen(true);
+    setDeploymentLogsLoading(true);
+    setDeploymentLogsError('');
+    setDeploymentLogsCopyError('');
+    setDeploymentLogs('');
+    setDeploymentLogsCopied(false);
+    try {
+      const logs = await getVercelDeploymentLogs(deployment.deploymentId, {
+        projectId: pageMeta?.projectId,
+        documentId: pageMeta?.projectId ? undefined : activeDocId,
+      });
+      setDeploymentLogs(logs);
+    } catch (logsError) {
+      setDeploymentLogsError(logsError.message || 'Could not load Vercel deployment logs.');
+    } finally {
+      setDeploymentLogsLoading(false);
+    }
+  };
+
+  const handleCopyDeploymentLogs = async () => {
+    try {
+      await navigator.clipboard.writeText(deploymentLogs);
+      setDeploymentLogsCopied(true);
+      window.setTimeout(() => setDeploymentLogsCopied(false), 2000);
+    } catch (copyError) {
+      setDeploymentLogsCopyError(copyError.message || 'Could not copy deployment logs.');
     }
   };
 
@@ -976,7 +1089,8 @@ export default function CustomBuilder() {
           onPreview={() => setPreviewOpen(true)}
           onDeployVercel={!isComponentMode ? handleDeployToVercel : undefined}
           vercelConnected={Boolean(integrationConnections.vercel)}
-          isDeploying={isDeploying}
+          isDeploying={isDeploying || deploymentInProgress}
+          deploymentState={deploymentAttemptError ? 'ERROR' : deploymentState}
           canUndo={canUndo()}
           canRedo={canRedo()}
           onSavePage={!isComponentMode ? () => handleSavePage() : undefined}
@@ -989,11 +1103,58 @@ export default function CustomBuilder() {
           onEditPageSettings={() => setPageSettingsOpen(true)}
 
         />
-        {!isComponentMode && deployment?.deploymentUrl && (
-          <div className="flex flex-wrap gap-x-5 gap-y-1 px-4 py-2 bg-emerald-50 border-b border-emerald-200 text-xs text-emerald-800">
-            <span>
-              Vercel: <a className="font-semibold underline" href={deployment.deploymentUrl} target="_blank" rel="noreferrer">{deployment.deploymentUrl}</a>
-            </span>
+        {!isComponentMode && (deployment || deploymentAttemptError || deploymentStatusError) && (
+          <div
+            role={deploymentFailed || deploymentAttemptError ? 'alert' : 'status'}
+            className={`flex flex-wrap items-center gap-x-5 gap-y-1 border-b px-4 py-2 text-xs ${
+              deploymentFailed || deploymentAttemptError
+                ? 'border-rose-200 bg-rose-50 text-rose-900'
+                : deploymentState === 'READY'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  : 'border-blue-200 bg-blue-50 text-blue-900'
+            }`}
+          >
+            <strong>
+              Vercel deployment:{' '}
+              {deploymentAttemptError
+                ? 'Failed to start'
+                : deploymentFailed
+                  ? `Failed (${deploymentState})`
+                  : deploymentState === 'READY'
+                    ? 'Succeeded'
+                    : deploymentInProgress
+                      ? `In progress (${deploymentState})`
+                      : deploymentState || 'Status unavailable'}
+            </strong>
+            {deploymentFailed && deployment?.deploymentErrorCode && (
+              <span>Error code: {deployment.deploymentErrorCode}</span>
+            )}
+            {deploymentFailed && deployment?.deploymentId && (
+              <button
+                type="button"
+                onClick={handleOpenDeploymentLogs}
+                className="font-semibold underline underline-offset-2"
+              >
+                View full error details
+              </button>
+            )}
+            {deploymentStatusError && (
+              <span>Could not refresh status: {deploymentStatusError}</span>
+            )}
+            {deploymentInProgress && <span>Checking for updates automatically…</span>}
+            {deployment?.deploymentUrl && (
+              <a className="font-semibold underline" href={deployment.deploymentUrl} target="_blank" rel="noreferrer">
+                {deploymentFailed ? 'View failed deployment / build logs' : 'Open deployed page'}
+              </a>
+            )}
+            {deploymentFailed && deployment?.projectUrl && (
+              <a className="font-semibold underline" href={deployment.projectUrl} target="_blank" rel="noreferrer">
+                Open Vercel dashboard
+              </a>
+            )}
+            {(deploymentFailed || deploymentAttemptError) && (
+              <span>Fix the issue, then use Retry deployment in the toolbar.</span>
+            )}
           </div>
         )}
         <div className="flex flex-1 min-h-0">
@@ -1069,6 +1230,76 @@ export default function CustomBuilder() {
           sourcePrompt: activeDocument?.sourcePrompt || '',
         }}
       />
+
+      {deploymentLogsOpen && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setDeploymentLogsOpen(false);
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="deployment-logs-title"
+            className="flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-slate-300 bg-white shadow-2xl"
+          >
+            <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
+              <div className="min-w-0">
+                <h2 id="deployment-logs-title" className="text-base font-semibold text-slate-900">
+                  Full Vercel deployment logs
+                </h2>
+                <p className="mt-1 truncate font-mono text-xs text-slate-500">
+                  {deployment?.deploymentId}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyDeploymentLogs}
+                  disabled={deploymentLogsLoading || !deploymentLogs}
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {deploymentLogsCopied ? 'Copied' : 'Copy logs'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeploymentLogsOpen(false)}
+                  aria-label="Close deployment logs"
+                  className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </header>
+            <div className="min-h-0 flex-1 overflow-auto bg-slate-950 p-4">
+              {deploymentLogsLoading && (
+                <p role="status" className="text-sm text-slate-300">Loading full Vercel logs…</p>
+              )}
+              {deploymentLogsError && (
+                <p role="alert" className="mb-3 rounded-lg bg-rose-950/70 p-3 text-sm text-rose-200">
+                  {deploymentLogsError}
+                </p>
+              )}
+              {deploymentLogsCopyError && (
+                <p role="alert" className="mb-3 rounded-lg bg-rose-950/70 p-3 text-sm text-rose-200">
+                  {deploymentLogsCopyError}
+                </p>
+              )}
+              {!deploymentLogsLoading && !deploymentLogsError && (
+                <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-5 text-slate-100">
+                  {deploymentLogs || 'Vercel returned no console output for this deployment.'}
+                </pre>
+              )}
+            </div>
+            <footer className="border-t border-slate-200 px-5 py-3 text-xs text-slate-500">
+              Logs are fetched from Vercel when requested and are not stored by the builder.
+            </footer>
+          </section>
+        </div>
+      )}
 
       {/* Floating Toast Notification */}
       {toast && (
