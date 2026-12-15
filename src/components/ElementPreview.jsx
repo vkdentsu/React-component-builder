@@ -767,7 +767,7 @@ function CarouselPreview({ el, device }) {
     >
       {el.transition === 'fade' ? (
         <article id={`${carouselId}-slide-${safeIndex + 1}`} key={safeIndex} className="cb-carousel-motion w-full" style={transitionStyle}>
-          <img draggable="false" src={activeSlide.image || 'https://placehold.co/1200x520/e2e8f0/64748b?text=Add+an+image'} alt={activeSlide.alt || ''} className="w-full object-cover" style={{ height: device === 'mobile' ? 190 : 320, userSelect: 'none' }} />
+          {activeSlide.image && <img draggable="false" src={activeSlide.image} alt={activeSlide.alt || ''} className="w-full object-cover" style={{ height: device === 'mobile' ? 190 : 320, userSelect: 'none' }} />}
           <div key={`${carouselId}-content-${safeIndex}`} className="px-5 py-4" style={{ ...getComponentAnimationStyle(el), textAlign }}>
             {activeSlide.title && <h3 className="m-0 text-lg font-semibold text-gray-900">{activeSlide.title}</h3>}
             {activeSlide.text && <p className="mb-0 mt-1 text-sm leading-relaxed text-gray-600">{activeSlide.text}</p>}
@@ -780,7 +780,7 @@ function CarouselPreview({ el, device }) {
         >
           {adjacentSlides.map(({ slide, index, offset }) => (
             <article id={`${carouselId}-slide-${offset + 2}-${index + 1}`} key={`${offset}-${index}-${slide.image || ''}`} className="shrink-0" style={{ flex: `0 0 ${slideWidth}%` }}>
-              <img draggable="false" src={slide.image || 'https://placehold.co/1200x520/e2e8f0/64748b?text=Add+an+image'} alt={slide.alt || ''} className="w-full object-cover" style={{ height: device === 'mobile' ? 190 : 320, userSelect: 'none' }} />
+              {slide.image && <img draggable="false" src={slide.image} alt={slide.alt || ''} className="w-full object-cover" style={{ height: device === 'mobile' ? 190 : 320, userSelect: 'none' }} />}
               <div key={offset === 0 ? `${carouselId}-content-${safeIndex}` : undefined} className="px-5 py-4" style={{ ...(offset === 0 ? getComponentAnimationStyle(el) : {}), textAlign }}>
                 {slide.title && <h3 className="m-0 text-lg font-semibold text-gray-900">{slide.title}</h3>}
                 {slide.text && <p className="mb-0 mt-1 text-sm leading-relaxed text-gray-600">{slide.text}</p>}

@@ -213,7 +213,7 @@ function carouselToJSX(el, indent, hide) {
     <section id="${carouselId}" data-carousel-id="${carouselId}" aria-label="Image carousel" aria-roledescription="carousel" className="${hide} relative w-full overflow-hidden rounded-xl bg-white" style={{...${JSON.stringify(animationStyle)}, touchAction: "pan-y"}} onPointerDown={handlePointerDown} onPointerUp={handlePointerUp} onPointerCancel={() => { swipeStart.current = null; }} onClick={(event) => { if (!suppressClick.current) return; suppressClick.current = false; event.stopPropagation(); }} onDragStart={(event) => event.preventDefault()}>
       ${isFade
         ? `<article id={\`${carouselId}-slide-\${safeIndex + 1}\`} key={safeIndex} className="cb-carousel-motion" style={{animation: "cbCarouselFade ${duration}s ease both", width: "${slideWidth}%", margin: "0 auto"}}>
-        <img draggable={false} src={activeSlide.image} alt={activeSlide.alt || ""} className="h-80 w-full object-cover" style={{userSelect: "none"}} />
+        {activeSlide.image && <img draggable={false} src={activeSlide.image} alt={activeSlide.alt || ""} className="h-80 w-full object-cover" style={{userSelect: "none"}} />}
         <div key={\`${carouselId}-content-\${safeIndex}\`} className="px-5 py-4" style={{...${JSON.stringify(animationStyle)}, textAlign: "${textAlign}"}}>
           {activeSlide.title && <h3 className="m-0 text-lg font-semibold text-gray-900">{activeSlide.title}</h3>}
           {activeSlide.text && <p className="mb-0 mt-1 text-sm leading-relaxed text-gray-600">{activeSlide.text}</p>}
@@ -222,7 +222,7 @@ function carouselToJSX(el, indent, hide) {
         : `<div className="cb-carousel-motion flex w-full items-start justify-center" style={{gap: "${Math.min(3, Math.max(0, (100 - slideWidth * 3) / 4))}%", transition: "transform ${duration}s ease"}}>
         {adjacentSlides.map(({ slide, index, offset }) => (
           <article id={\`${carouselId}-slide-\${offset + 2}-\${index + 1}\`} key={\`\${offset}-\${index}\`} className="shrink-0" style={{flex: "0 0 ${slideWidth}%"}}>
-            <img draggable={false} src={slide.image} alt={slide.alt || ""} className="h-80 w-full object-cover" style={{userSelect: "none"}} />
+            {slide.image && <img draggable={false} src={slide.image} alt={slide.alt || ""} className="h-80 w-full object-cover" style={{userSelect: "none"}} />}
             <div key={offset === 0 ? \`${carouselId}-content-\${safeIndex}\` : undefined} className="px-5 py-4" style={{...(offset === 0 ? ${JSON.stringify(animationStyle)} : {}), textAlign: "${textAlign}"}}>
               {slide.title && <h3 className="m-0 text-lg font-semibold text-gray-900">{slide.title}</h3>}
               {slide.text && <p className="mb-0 mt-1 text-sm leading-relaxed text-gray-600">{slide.text}</p>}
