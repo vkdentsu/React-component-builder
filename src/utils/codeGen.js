@@ -165,6 +165,8 @@ function carouselToJSX(el, indent, hide) {
     : [];
   const duration = Math.max(0.1, Math.min(Number(el.transitionDuration) || 0.5, 3));
   const interval = Math.max(1, Math.min(Number(el.interval) || 5, 60)) * 1000;
+  const slideWidth = Math.max(1, Math.min(Number(el.slideWidth) || 30, 100));
+  const textAlign = ['left', 'center', 'right'].includes(el.textAlign) ? el.textAlign : 'left';
   const isFade = el.transition === 'fade';
   const animationStyle = getComponentAnimationStyle(el);
   if (Object.keys(animationStyle).length > 0 || isFade) _needsAnimationCss = true;
@@ -172,6 +174,8 @@ function carouselToJSX(el, indent, hide) {
   const componentDefinition = `function ${componentName}() {
   const slides = ${JSON.stringify(slides)};
   const [activeIndex, setActiveIndex] = React.useState(0);
+  const swipeStart = React.useRef(null);
+  const suppressClick = React.useRef(false);
   React.useEffect(() => {
     if (${el.autoPlay === true} && slides.length > 1) {
       const timer = window.setInterval(() => setActiveIndex((index) => (index + 1) % slides.length), ${interval});
@@ -182,22 +186,44 @@ function carouselToJSX(el, indent, hide) {
   if (!slides.length) return null;
   const safeIndex = activeIndex % slides.length;
   const activeSlide = slides[safeIndex] || slides[0];
+  const adjacentSlides = [-1, 0, 1].map((offset) => {
+    const index = (safeIndex + offset + slides.length) % slides.length;
+    return { slide: slides[index], index, offset };
+  });
   const goTo = (index) => setActiveIndex((index + slides.length) % slides.length);
+  const handlePointerDown = (event) => {
+    if (event.button !== 0 || event.target.closest("button, a, input, textarea, select")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    swipeStart.current = { x: event.clientX, y: event.clientY };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const handlePointerUp = (event) => {
+    if (!swipeStart.current) return;
+    const deltaX = event.clientX - swipeStart.current.x;
+    const deltaY = event.clientY - swipeStart.current.y;
+    swipeStart.current = null;
+    if (Math.abs(deltaX) >= 40 && Math.abs(deltaX) > Math.abs(deltaY)) {
+      suppressClick.current = true;
+      goTo(activeIndex + (deltaX < 0 ? 1 : -1));
+    }
+    event.stopPropagation();
+  };
   return (
-    <section id="${carouselId}" data-carousel-id="${carouselId}" aria-label="Image carousel" aria-roledescription="carousel" className="${hide} relative w-full overflow-hidden rounded-xl bg-white" style={${JSON.stringify(animationStyle)}}>
+    <section id="${carouselId}" data-carousel-id="${carouselId}" aria-label="Image carousel" aria-roledescription="carousel" className="${hide} relative w-full overflow-hidden rounded-xl bg-white" style={{...${JSON.stringify(animationStyle)}, touchAction: "pan-y"}} onPointerDown={handlePointerDown} onPointerUp={handlePointerUp} onPointerCancel={() => { swipeStart.current = null; }} onClick={(event) => { if (!suppressClick.current) return; suppressClick.current = false; event.stopPropagation(); }} onDragStart={(event) => event.preventDefault()}>
       ${isFade
-        ? `<article id={\`${carouselId}-slide-\${safeIndex + 1}\`} key={safeIndex} className="cb-carousel-motion w-full" style={{animation: "cbCarouselFade ${duration}s ease both"}}>
-        <img src={activeSlide.image} alt={activeSlide.alt || ""} className="h-80 w-full object-cover" />
-        <div key={\`${carouselId}-content-\${safeIndex}\`} className="px-5 py-4" style={${JSON.stringify(animationStyle)}}>
+        ? `<article id={\`${carouselId}-slide-\${safeIndex + 1}\`} key={safeIndex} className="cb-carousel-motion" style={{animation: "cbCarouselFade ${duration}s ease both", width: "${slideWidth}%", margin: "0 auto"}}>
+        <img draggable={false} src={activeSlide.image} alt={activeSlide.alt || ""} className="h-80 w-full object-cover" style={{userSelect: "none"}} />
+        <div key={\`${carouselId}-content-\${safeIndex}\`} className="px-5 py-4" style={{...${JSON.stringify(animationStyle)}, textAlign: "${textAlign}"}}>
           {activeSlide.title && <h3 className="m-0 text-lg font-semibold text-gray-900">{activeSlide.title}</h3>}
           {activeSlide.text && <p className="mb-0 mt-1 text-sm leading-relaxed text-gray-600">{activeSlide.text}</p>}
         </div>
       </article>`
-        : `<div className="cb-carousel-motion flex" style={{width: \`\${slides.length * 100}%\`, transform: \`translateX(-\${safeIndex * (100 / slides.length)}%)\`, transition: "transform ${duration}s ease"}}>
-        {slides.map((slide, index) => (
-          <article id={\`${carouselId}-slide-\${index + 1}\`} key={index} className="shrink-0" style={{width: \`\${100 / slides.length}%\`}}>
-            <img src={slide.image} alt={slide.alt || ""} className="h-80 w-full object-cover" />
-            <div key={index === safeIndex ? \`${carouselId}-content-\${safeIndex}\` : undefined} className="px-5 py-4" style={index === safeIndex ? ${JSON.stringify(animationStyle)} : undefined}>
+        : `<div className="cb-carousel-motion flex w-full items-start justify-center" style={{gap: "${Math.min(3, Math.max(0, (100 - slideWidth * 3) / 4))}%", transition: "transform ${duration}s ease"}}>
+        {adjacentSlides.map(({ slide, index, offset }) => (
+          <article id={\`${carouselId}-slide-\${offset + 2}-\${index + 1}\`} key={\`\${offset}-\${index}\`} className="shrink-0" style={{flex: "0 0 ${slideWidth}%"}}>
+            <img draggable={false} src={slide.image} alt={slide.alt || ""} className="h-80 w-full object-cover" style={{userSelect: "none"}} />
+            <div key={offset === 0 ? \`${carouselId}-content-\${safeIndex}\` : undefined} className="px-5 py-4" style={{...(offset === 0 ? ${JSON.stringify(animationStyle)} : {}), textAlign: "${textAlign}"}}>
               {slide.title && <h3 className="m-0 text-lg font-semibold text-gray-900">{slide.title}</h3>}
               {slide.text && <p className="mb-0 mt-1 text-sm leading-relaxed text-gray-600">{slide.text}</p>}
             </div>

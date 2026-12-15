@@ -105,6 +105,8 @@ const defaultElementProps = {
     animationDelay: 0,
   },
   carousel: {
+    slideWidth: 30,
+    textAlign: 'left',
     slides: [
       { image: 'https://placehold.co/1200x520/e0e7ff/6366f1?text=Slide+1', alt: 'First slide', title: 'First slide', text: 'Add a short description for this slide.' },
       { image: 'https://placehold.co/1200x520/dbeafe/2563eb?text=Slide+2', alt: 'Second slide', title: 'Second slide', text: 'Share another highlight with your audience.' },

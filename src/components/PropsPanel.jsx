@@ -124,9 +124,13 @@ const Sel = ({ value, onChange, options }) => (
 const Toggle = ({ checked, onChange, label }) => (
   <label className="flex items-center justify-between cursor-pointer select-none">
     <span className="text-xs text-gray-600">{label}</span>
-    <button onClick={() => onChange(!checked)}
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
       className={`w-8 h-4 rounded-full transition-colors duration-150 relative shrink-0 ${checked ? 'bg-blue-500' : 'bg-gray-200'}`}>
-      <span className={`absolute top-0.5 w-3 h-3 bg-white rounded-full shadow transition-transform duration-150 ${checked ? 'translate-x-4' : 'translate-x-0.5'}`} />
+      <span
+        aria-hidden="true"
+        className="absolute left-0.5 top-0.5 h-3 w-3 rounded-full bg-white shadow transition-transform duration-150"
+        style={{ transform: checked ? 'translateX(16px)' : 'translateX(0)' }}
+      />
     </button>
   </label>
 );
@@ -471,6 +475,27 @@ function CarouselProps({ el, update }) {
         </button>
       </Section>
       <Section title="Controls">
+        <Field label="Active slide width (%)">
+          <Sel
+            value={String(el.slideWidth ?? 30)}
+            onChange={(v) => update({ slideWidth: Number(v) })}
+            options={Array.from({ length: 10 }, (_, index) => {
+              const value = (index + 1) * 10;
+              return { value: String(value), label: `${value}%${value === 100 ? ' (Full width)' : ''}` };
+            })}
+          />
+        </Field>
+        <Field label="Text alignment">
+          <Sel
+            value={el.textAlign || 'left'}
+            onChange={(v) => update({ textAlign: v })}
+            options={[
+              { value: 'left', label: 'Left' },
+              { value: 'center', label: 'Center' },
+              { value: 'right', label: 'Right' },
+            ]}
+          />
+        </Field>
         <Toggle checked={el.showArrows !== false} onChange={(v) => update({ showArrows: v })} label="Show arrows" />
         <Toggle checked={el.showDots !== false} onChange={(v) => update({ showDots: v })} label="Show pagination dots" />
         <Toggle checked={!!el.autoPlay} onChange={(v) => update({ autoPlay: v })} label="Auto play" />

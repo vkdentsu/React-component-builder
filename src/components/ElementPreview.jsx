@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import RowsCanvas from './RowsCanvas';
 import useBuilderStore from '../store/builderStore';
 import { getResponsiveTypographyClassName, getResponsiveTypographyClasses, getResponsiveTypographyStyles } from '../utils/responsiveTypography';
@@ -697,9 +697,29 @@ function CarouselPreview({ el, device }) {
     ? el.slides.filter((slide) => slide && typeof slide === 'object')
     : [];
   const [activeIndex, setActiveIndex] = useState(0);
+  const swipeStart = useRef(null);
+  const suppressClick = useRef(false);
   const duration = Math.max(0.1, Math.min(Number(el.transitionDuration) || 0.5, 3));
   const safeIndex = slides.length ? activeIndex % slides.length : 0;
   const goTo = (index) => setActiveIndex((index + slides.length) % slides.length);
+  const handlePointerDown = (event) => {
+    if (slides.length < 2 || event.button !== 0 || event.target.closest('button, a, input, textarea, select')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    swipeStart.current = { x: event.clientX, y: event.clientY };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const handlePointerUp = (event) => {
+    if (!swipeStart.current) return;
+    const deltaX = event.clientX - swipeStart.current.x;
+    const deltaY = event.clientY - swipeStart.current.y;
+    swipeStart.current = null;
+    if (Math.abs(deltaX) >= 40 && Math.abs(deltaX) > Math.abs(deltaY)) {
+      suppressClick.current = true;
+      goTo(activeIndex + (deltaX < 0 ? 1 : -1));
+    }
+    event.stopPropagation();
+  };
 
   useEffect(() => {
     if (!el.autoPlay || slides.length < 2) return undefined;
@@ -716,8 +736,15 @@ function CarouselPreview({ el, device }) {
 
   const activeSlide = slides[safeIndex] || slides[0];
   const carouselId = `carousel-${String(el.id || 'preview').replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+  const slideWidth = Math.max(1, Math.min(Number(el.slideWidth) || 30, 100));
+  const textAlign = ['left', 'center', 'right'].includes(el.textAlign) ? el.textAlign : 'left';
+  const adjacentSlides = [-1, 0, 1].map((offset) => {
+    const index = (safeIndex + offset + slides.length) % slides.length;
+    return { slide: slides[index], index, offset };
+  });
+  const slideGap = Math.min(3, Math.max(0, (100 - slideWidth * 3) / 4));
   const transitionStyle = el.transition === 'fade'
-    ? { animation: `cbCarouselFade ${duration}s ease both` }
+    ? { animation: `cbCarouselFade ${duration}s ease both`, width: `${slideWidth}%`, margin: '0 auto' }
     : {};
 
   return (
@@ -727,25 +754,34 @@ function CarouselPreview({ el, device }) {
       aria-roledescription="carousel"
       data-carousel-id={carouselId}
       className="relative w-full overflow-hidden rounded-xl bg-white"
-      style={{ ...getComponentAnimationStyle(el) }}
+      style={{ ...getComponentAnimationStyle(el), touchAction: 'pan-y' }}
+      onPointerDown={handlePointerDown}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={() => { swipeStart.current = null; }}
+      onClick={(event) => {
+        if (!suppressClick.current) return;
+        suppressClick.current = false;
+        event.stopPropagation();
+      }}
+      onDragStart={(event) => event.preventDefault()}
     >
       {el.transition === 'fade' ? (
         <article id={`${carouselId}-slide-${safeIndex + 1}`} key={safeIndex} className="cb-carousel-motion w-full" style={transitionStyle}>
-          <img src={activeSlide.image || 'https://placehold.co/1200x520/e2e8f0/64748b?text=Add+an+image'} alt={activeSlide.alt || ''} className="w-full object-cover" style={{ height: device === 'mobile' ? 190 : 320 }} />
-          <div key={`${carouselId}-content-${safeIndex}`} className="px-5 py-4" style={getComponentAnimationStyle(el)}>
+          <img draggable="false" src={activeSlide.image || 'https://placehold.co/1200x520/e2e8f0/64748b?text=Add+an+image'} alt={activeSlide.alt || ''} className="w-full object-cover" style={{ height: device === 'mobile' ? 190 : 320, userSelect: 'none' }} />
+          <div key={`${carouselId}-content-${safeIndex}`} className="px-5 py-4" style={{ ...getComponentAnimationStyle(el), textAlign }}>
             {activeSlide.title && <h3 className="m-0 text-lg font-semibold text-gray-900">{activeSlide.title}</h3>}
             {activeSlide.text && <p className="mb-0 mt-1 text-sm leading-relaxed text-gray-600">{activeSlide.text}</p>}
           </div>
         </article>
       ) : (
         <div
-          className="cb-carousel-motion flex"
-          style={{ width: `${slides.length * 100}%`, transform: `translateX(-${safeIndex * (100 / slides.length)}%)`, transition: `transform ${duration}s ease` }}
+          className="cb-carousel-motion flex w-full items-start justify-center"
+          style={{ gap: `${slideGap}%`, transition: `transform ${duration}s ease` }}
         >
-          {slides.map((slide, index) => (
-            <article id={`${carouselId}-slide-${index + 1}`} key={`${index}-${slide.image || ''}`} className="shrink-0" style={{ width: `${100 / slides.length}%` }}>
-              <img src={slide.image || 'https://placehold.co/1200x520/e2e8f0/64748b?text=Add+an+image'} alt={slide.alt || ''} className="w-full object-cover" style={{ height: device === 'mobile' ? 190 : 320 }} />
-              <div key={index === safeIndex ? `${carouselId}-content-${safeIndex}` : undefined} className="px-5 py-4" style={index === safeIndex ? getComponentAnimationStyle(el) : undefined}>
+          {adjacentSlides.map(({ slide, index, offset }) => (
+            <article id={`${carouselId}-slide-${offset + 2}-${index + 1}`} key={`${offset}-${index}-${slide.image || ''}`} className="shrink-0" style={{ flex: `0 0 ${slideWidth}%` }}>
+              <img draggable="false" src={slide.image || 'https://placehold.co/1200x520/e2e8f0/64748b?text=Add+an+image'} alt={slide.alt || ''} className="w-full object-cover" style={{ height: device === 'mobile' ? 190 : 320, userSelect: 'none' }} />
+              <div key={offset === 0 ? `${carouselId}-content-${safeIndex}` : undefined} className="px-5 py-4" style={{ ...(offset === 0 ? getComponentAnimationStyle(el) : {}), textAlign }}>
                 {slide.title && <h3 className="m-0 text-lg font-semibold text-gray-900">{slide.title}</h3>}
                 {slide.text && <p className="mb-0 mt-1 text-sm leading-relaxed text-gray-600">{slide.text}</p>}
               </div>
@@ -1150,10 +1186,16 @@ export default function ElementPreview({ el, device, publishedPages, draftPages,
         );
     
     case "toggle": {
+      const checked = Boolean(el.checked);
       return (
         <div className="w-full flex justify-center">
-          <label className="inline-flex items-center gap-2 cursor-pointer" style={{ color: resolveColor(el.textColor, 'var(--theme-text)') }}>
-            <input type="checkbox" role="switch" defaultChecked disabled style={{ accentColor: resolveColor(el.color, 'var(--theme-primary)') }} />
+          <label className="inline-flex items-center gap-2" style={{ color: resolveColor(el.labelColor, 'var(--theme-text)') }}>
+            <button type="button" role="switch" aria-checked={checked} aria-label={el.label} disabled
+              className="relative h-6 w-11 shrink-0 rounded-full border-0 p-0 disabled:cursor-default"
+              style={{ backgroundColor: checked ? resolveColor(el.color, 'var(--theme-primary)') : '#d1d5db' }}>
+              <span aria-hidden="true" className="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform"
+                style={{ left: checked ? '22px' : '2px' }} />
+            </button>
             <span className={`${getResponsiveTypographyClasses({ fontSize: el.fontSize, fontWeight: el.fontWeight, lineHeight: el.lineHeight }, device)} ${el.align === 'center' ? 'text-center' : el.align === 'right' ? 'text-right' : 'text-left'}`}>{el.label}</span>
           </label>
         </div>
