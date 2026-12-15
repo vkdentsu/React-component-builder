@@ -112,6 +112,7 @@ export default function CustomBuilder() {
   // Saving & Toast states
   const [isSaving, setIsSaving] = useState(false);
   const [isPublishingPage, setIsPublishingPage] = useState(false);
+  const [isRepublishingPage, setIsRepublishingPage] = useState(false);
   const [saveComponentOpen, setSaveComponentOpen] = useState(false);
   const [componentName, setComponentName] = useState('');
   const [isSavingComponent, setIsSavingComponent] = useState(false);
@@ -605,13 +606,17 @@ export default function CustomBuilder() {
   };
 
   // Publish or Preview as Published Handler in Page Builder
-  const handlePublishOrPreviewPage = async (openAfterPublish = false) => {
-    if (pageMeta?.status === 'PUBLISHED' && pageMeta?.slug) {
+  const handlePublishOrPreviewPage = async (openAfterPublish = false, republish = false) => {
+    if (!republish && pageMeta?.status === 'PUBLISHED' && pageMeta?.slug) {
       window.open(getPublishedPagePath(pageMeta), '_blank', 'noopener,noreferrer');
       return;
     }
 
     const meta = pageMeta;
+    if (republish && (!activeDbPageId || meta?.status !== 'PUBLISHED')) {
+      showToast('This page cannot be republished until it is saved and published.', 'error');
+      return;
+    }
     if (!meta?.name?.trim() || !meta?.slug?.trim()) {
       setPageSettingsOpen(true);
       return;
@@ -693,7 +698,9 @@ export default function CustomBuilder() {
       }
 
       setPageMeta({ ...publishJson.data, themeId: themeIdToUse, status: 'PUBLISHED' });
-      showToast(`Page "${publishJson.data.name}" is now Published!`);
+      showToast(republish
+        ? `Page "${publishJson.data.name}" has been republished with the latest changes.`
+        : `Page "${publishJson.data.name}" is now Published!`);
       if (openAfterPublish === true && publishJson.data?.slug) {
         window.open(getPublishedPagePath({ ...pageMeta, ...publishJson.data }), '_blank', 'noopener,noreferrer');
       }
@@ -702,6 +709,15 @@ export default function CustomBuilder() {
       showToast(err.message, 'error');
     } finally {
       setIsPublishingPage(false);
+    }
+  };
+
+  const handleRepublishPage = async () => {
+    setIsRepublishingPage(true);
+    try {
+      await handlePublishOrPreviewPage(false, true);
+    } finally {
+      setIsRepublishingPage(false);
     }
   };
 
@@ -1097,6 +1113,8 @@ export default function CustomBuilder() {
           isSaving={!isComponentMode && isSaving}
           pageMeta={pageMeta}
           onPublishPage={!isComponentMode ? handlePublishOrPreviewPage : undefined}
+          onRepublishPage={!isComponentMode ? handleRepublishPage : undefined}
+          isRepublishingPage={!isComponentMode && isRepublishingPage}
           onChangeToDraft={!isComponentMode ? handleChangePageToDraft : undefined}
           onOpenPublishedUrl={!isComponentMode ? handleOpenPublishedUrl : undefined}
           isPublishingPage={!isComponentMode && isPublishingPage}

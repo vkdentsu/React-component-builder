@@ -22,6 +22,8 @@ export const ELEMENT_PALETTE = [
   { type: 'heading', label: 'Heading', icon: Heading },
   { type: 'input',   label: 'Label',   icon: TextCursorInput },
   { type: 'image',   label: 'Image',   icon: Image },
+  { type: 'image-text', label: 'Image + Text', icon: Image },
+  { type: 'carousel', label: 'Carousel', icon: Rows2 },
   { type: 'card',    label: 'Card',    icon: LayoutPanelLeft },
   { type: 'badge',   label: 'Badge',   icon: Tag },
   { type: "alert", label: "Alert", icon: AlertTriangle},

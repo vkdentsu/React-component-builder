@@ -1,16 +1,39 @@
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Sparkles } from "lucide-react";
+import { LogOut, Sparkles, User } from "lucide-react";
 import "./Home.scss";
 import BrandLogo from "../components/BrandLogo";
 import HomeAnimation from "../components/DesignAnimation";
 import ComponentAnimation from "../components/ComponentAnimation";
-import { getAuthUser, hasUnexpiredAuthToken } from "../utils/auth";
+import {
+  clearAuthSession,
+  getAuthUser,
+  hasUnexpiredAuthToken,
+} from "../utils/auth";
 
 export default function Home() {
   const navigate = useNavigate();
   const currentUser = hasUnexpiredAuthToken() ? getAuthUser() : null;
-  const profileDisplayName =
-    currentUser?.name?.trim() || currentUser?.email || "My Profile";
+  const profileDisplayName = currentUser?.name?.trim() || "My Profile";
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileRef = useRef(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (profileRef.current && !profileRef.current.contains(event.target)) {
+        setProfileOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const handleLogout = () => {
+    setProfileOpen(false);
+    clearAuthSession();
+    navigate("/login", { replace: true });
+  };
 
   return (
     <div className="compifyHome">
@@ -20,17 +43,40 @@ export default function Home() {
             <BrandLogo />
           </div>
           <div className="navLinks">
-            <a href="#get-started">Get started</a>
+            {/* <a href="#get-started">Get started</a> */}
             <a href="#design-workflow">Build Using Design</a>
             <Link to="/generate-ai">Generate with AI</Link>
             <a href="#component-workflow">Build Using Components</a>
             {currentUser ? (
-              <Link
-                to="/dashboard"
-                aria-label={`Open profile for ${profileDisplayName}`}
-              >
-                {profileDisplayName}
-              </Link>
+              <div className="profileMenu" ref={profileRef}>
+                <button
+                  type="button"
+                  className="profileIcon"
+                  aria-label={`Open profile menu for ${profileDisplayName}`}
+                  aria-expanded={profileOpen}
+                  onClick={() => setProfileOpen((open) => !open)}
+                  title={profileDisplayName}
+                >
+                  <User size={20} aria-hidden="true" />
+                </button>
+
+                {profileOpen && (
+                  <div className="profileDropdown">
+                    <div className="profileEmail">
+                      <span>Signed in as</span>
+                      <strong>{currentUser.email || "Email unavailable"}</strong>
+                    </div>
+                    <button
+                      type="button"
+                      className="profileMenuItem logout"
+                      onClick={handleLogout}
+                    >
+                      <LogOut size={16} aria-hidden="true" />
+                      <span>Logout</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             ) : (
               <Link to="/login">Sign In</Link>
             )}
