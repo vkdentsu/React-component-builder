@@ -7,6 +7,7 @@ import {
 } from './advancedStyle';
 import { getFooterColors, getFooterNavigationGroups, normalizeFooterHref, parseFooterSocialLinks } from './footerUtils.js';
 import { createGeneratedJsxPreviewDocument } from './generatedJsxPreview.js';
+import { COMPONENT_ANIMATION_CSS, getComponentAnimationStyle } from './componentAnimations.js';
 
 
 const roundedMap = { none: 'rounded-none', sm: 'rounded-sm', md: 'rounded-md', lg: 'rounded-lg', full: 'rounded-full' };
@@ -133,12 +134,16 @@ const getResponsiveTypographyClasses = (fontSize, fontWeight, lineHeight) => {
 // during a single generateJSX() call and resets at the start of the next.
 let _helperComponents = [];
 let _navbarCounter = 0;
+let _carouselCounter = 0;
 let _advancedCssRules = [];
+let _needsAnimationCss = false;
 
 function resetHelperRegistry() {
   _helperComponents = [];
   _navbarCounter = 0;
+  _carouselCounter = 0;
   _advancedCssRules = [];
+  _needsAnimationCss = false;
 }
 function nextNavbarName() {
   _navbarCounter += 1;
@@ -146,6 +151,97 @@ function nextNavbarName() {
 }
 function registerHelperComponent(name, definition) {
   _helperComponents.push(definition);
+}
+function nextCarouselName() {
+  _carouselCounter += 1;
+  return _carouselCounter === 1 ? 'Carousel' : `Carousel${_carouselCounter}`;
+}
+
+function carouselToJSX(el, indent, hide) {
+  const componentName = nextCarouselName();
+  const carouselId = `carousel-${String(el.id || componentName).replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+  const slides = Array.isArray(el.slides)
+    ? el.slides.filter((slide) => slide && typeof slide === 'object')
+    : [];
+  const duration = Math.max(0.1, Math.min(Number(el.transitionDuration) || 0.5, 3));
+  const interval = Math.max(1, Math.min(Number(el.interval) || 5, 60)) * 1000;
+  const slideWidth = Math.max(1, Math.min(Number(el.slideWidth) || 30, 100));
+  const textAlign = ['left', 'center', 'right'].includes(el.textAlign) ? el.textAlign : 'left';
+  const isFade = el.transition === 'fade';
+  const animationStyle = getComponentAnimationStyle(el);
+  if (Object.keys(animationStyle).length > 0 || isFade) _needsAnimationCss = true;
+
+  const componentDefinition = `function ${componentName}() {
+  const slides = ${JSON.stringify(slides)};
+  const [activeIndex, setActiveIndex] = React.useState(0);
+  const swipeStart = React.useRef(null);
+  const suppressClick = React.useRef(false);
+  React.useEffect(() => {
+    if (${el.autoPlay === true} && slides.length > 1) {
+      const timer = window.setInterval(() => setActiveIndex((index) => (index + 1) % slides.length), ${interval});
+      return () => window.clearInterval(timer);
+    }
+    return undefined;
+  }, []);
+  if (!slides.length) return null;
+  const safeIndex = activeIndex % slides.length;
+  const activeSlide = slides[safeIndex] || slides[0];
+  const adjacentSlides = [-1, 0, 1].map((offset) => {
+    const index = (safeIndex + offset + slides.length) % slides.length;
+    return { slide: slides[index], index, offset };
+  });
+  const goTo = (index) => setActiveIndex((index + slides.length) % slides.length);
+  const handlePointerDown = (event) => {
+    if (event.button !== 0 || event.target.closest("button, a, input, textarea, select")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    swipeStart.current = { x: event.clientX, y: event.clientY };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const handlePointerUp = (event) => {
+    if (!swipeStart.current) return;
+    const deltaX = event.clientX - swipeStart.current.x;
+    const deltaY = event.clientY - swipeStart.current.y;
+    swipeStart.current = null;
+    if (Math.abs(deltaX) >= 40 && Math.abs(deltaX) > Math.abs(deltaY)) {
+      suppressClick.current = true;
+      goTo(activeIndex + (deltaX < 0 ? 1 : -1));
+    }
+    event.stopPropagation();
+  };
+  return (
+    <section id="${carouselId}" data-carousel-id="${carouselId}" aria-label="Image carousel" aria-roledescription="carousel" className="${hide} relative w-full overflow-hidden rounded-xl bg-white" style={{...${JSON.stringify(animationStyle)}, touchAction: "pan-y"}} onPointerDown={handlePointerDown} onPointerUp={handlePointerUp} onPointerCancel={() => { swipeStart.current = null; }} onClick={(event) => { if (!suppressClick.current) return; suppressClick.current = false; event.stopPropagation(); }} onDragStart={(event) => event.preventDefault()}>
+      ${isFade
+        ? `<article id={\`${carouselId}-slide-\${safeIndex + 1}\`} key={safeIndex} className="cb-carousel-motion" style={{animation: "cbCarouselFade ${duration}s ease both", width: "${slideWidth}%", margin: "0 auto"}}>
+        {activeSlide.image && <img draggable={false} src={activeSlide.image} alt={activeSlide.alt || ""} className="h-80 w-full object-cover" style={{userSelect: "none"}} />}
+        <div key={\`${carouselId}-content-\${safeIndex}\`} className="px-5 py-4" style={{...${JSON.stringify(animationStyle)}, textAlign: "${textAlign}"}}>
+          {activeSlide.title && <h3 className="m-0 text-lg font-semibold text-gray-900">{activeSlide.title}</h3>}
+          {activeSlide.text && <p className="mb-0 mt-1 text-sm leading-relaxed text-gray-600">{activeSlide.text}</p>}
+        </div>
+      </article>`
+        : `<div className="cb-carousel-motion flex w-full items-start justify-center" style={{gap: "${Math.min(3, Math.max(0, (100 - slideWidth * 3) / 4))}%", transition: "transform ${duration}s ease"}}>
+        {adjacentSlides.map(({ slide, index, offset }) => (
+          <article id={\`${carouselId}-slide-\${offset + 2}-\${index + 1}\`} key={\`\${offset}-\${index}\`} className="shrink-0" style={{flex: "0 0 ${slideWidth}%"}}>
+            {slide.image && <img draggable={false} src={slide.image} alt={slide.alt || ""} className="h-80 w-full object-cover" style={{userSelect: "none"}} />}
+            <div key={offset === 0 ? \`${carouselId}-content-\${safeIndex}\` : undefined} className="px-5 py-4" style={{...(offset === 0 ? ${JSON.stringify(animationStyle)} : {}), textAlign: "${textAlign}"}}>
+              {slide.title && <h3 className="m-0 text-lg font-semibold text-gray-900">{slide.title}</h3>}
+              {slide.text && <p className="mb-0 mt-1 text-sm leading-relaxed text-gray-600">{slide.text}</p>}
+            </div>
+          </article>
+        ))}
+      </div>`}
+      {slides.length > 1 && ${el.showArrows !== false} && <>
+        <button type="button" aria-label="Previous slide" onClick={() => goTo(activeIndex - 1)} className="absolute left-3 top-1/3 rounded-full bg-black/50 px-3 py-2 text-white">‹</button>
+        <button type="button" aria-label="Next slide" onClick={() => goTo(activeIndex + 1)} className="absolute right-3 top-1/3 rounded-full bg-black/50 px-3 py-2 text-white">›</button>
+      </>}
+      {slides.length > 1 && ${el.showDots !== false} && <div className="flex justify-center gap-2 pb-3" role="group" aria-label="Choose carousel slide">
+        {slides.map((_, index) => <button key={index} type="button" aria-label={\`Go to slide \${index + 1}\`} aria-current={index === safeIndex} onClick={() => goTo(index)} className={\`h-2.5 w-2.5 rounded-full \${index === safeIndex ? "bg-blue-600" : "bg-gray-300"}\`} />)}
+      </div>}
+    </section>
+  );
+}`;
+  registerHelperComponent(componentName, componentDefinition);
+  return `${indent}<${componentName} />`;
 }
 
 const hideClasses = (hideOn) => {
@@ -630,8 +726,31 @@ const elInnerToJSX = (el, indent = '          ') => {
       const typographyClasses = getResponsiveTypographyClasses(el.fontSize || { desktop: 12, tablet: 11, mobile: 10 }, el.fontWeight || { desktop: 'medium', tablet: 'medium', mobile: 'normal' }, el.lineHeight || { desktop: 1.2, tablet: 1.3, mobile: 1.4 });
       return `${indent}<div${hc} className="flex flex-col gap-1">\n${indent}  <label className="${typographyClasses} text-gray-700">${el.label}</label>\n${indent}  <input type="${el.type}" placeholder="${el.placeholder}" className="border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />\n${indent}</div>`;
     }
-    case 'image':
-      return `${indent}<img${hc} src="${el.src}" alt="${el.alt}" className="w-full ${roundedMap[el.rounded] || 'rounded-md'} object-${el.objectFit || 'cover'}" />`;
+    case 'image': {
+      const animationStyle = getComponentAnimationStyle(el);
+      if (Object.keys(animationStyle).length > 0) _needsAnimationCss = true;
+      const style = {
+        width: `${el.width || 100}%`,
+        height: el.height ? `${el.height}px` : 'auto',
+        objectFit: el.objectFit || 'cover',
+        ...animationStyle,
+      };
+      return `${indent}<img${hc} src={${JSON.stringify(el.src || '')}} alt={${JSON.stringify(el.alt || '')}} className="${roundedMap[el.rounded] || 'rounded-md'}" style={${JSON.stringify(style)}} />`;
+    }
+    case 'image-text': {
+      const animationStyle = getComponentAnimationStyle(el);
+      if (Object.keys(animationStyle).length > 0) _needsAnimationCss = true;
+      const imagePosition = el.imagePosition === 'right';
+      return `${indent}<section${hc} className="flex w-full flex-col overflow-hidden rounded-xl ${imagePosition ? 'md:flex-row-reverse' : 'md:flex-row'}" style={{backgroundColor:${JSON.stringify(el.bg || 'var(--theme-surface, #ffffff)')},color:${JSON.stringify(el.color || 'var(--theme-text, #0f172a)')},...${JSON.stringify(animationStyle)}}}>
+${indent}  <img src={${JSON.stringify(el.src || '')}} alt={${JSON.stringify(el.alt || '')}} className="h-56 w-full object-${el.objectFit || 'cover'} md:h-auto md:w-2/5" />
+${indent}  <div className="flex flex-1 flex-col justify-center gap-4 p-6 md:p-10">
+${indent}    <h2 className="m-0 text-2xl font-bold leading-tight md:text-3xl">{${JSON.stringify(el.title || '')}}</h2>
+${indent}    <p className="m-0 whitespace-pre-line leading-relaxed opacity-80">{${JSON.stringify(el.text || '')}}</p>
+${indent}  </div>
+${indent}</section>`;
+    }
+    case 'carousel':
+      return carouselToJSX(el, indent, hc ? hide : '');
     case 'card': {
       const imgJSX = el.image ? `${indent}  <img src="${el.image}" alt="${el.imageAlt || ''}" className="w-full h-40 object-cover" />\n` : '';
       const ctaJSX = el.ctaLabel ? `${indent}    <button className="mt-3 self-start px-4 py-2 rounded-md ${getResponsiveTypographyClasses(el.ctaFontSize, el.ctaFontWeight, el.ctaLineHeight)}" style={{background:'${el.ctaBg}',color:'${el.ctaColor}'}}>${el.ctaLabel}</button>\n` : '';
@@ -1173,6 +1292,9 @@ export const generateJSX = (rows, componentName = 'MyComponent', globalFont = "'
   const advancedStyleBlock = _advancedCssRules.length > 0
     ? `      <style>{\`\n${_advancedCssRules.join('\n\n').replace(/`/g, '\\`')}\n      \`}</style>\n`
     : '';
+  const animationStyleBlock = _needsAnimationCss
+    ? `      <style>{\`${COMPONENT_ANIMATION_CSS.replace(/`/g, '\\`')}\`}</style>\n`
+    : '';
 
   return `import React from 'react';
 
@@ -1183,7 +1305,7 @@ export const generateJSX = (rows, componentName = 'MyComponent', globalFont = "'
 export default function ${safeName}() {
   return (
     <div className="compify-root w-full max-w-5xl mx-auto px-4" style={{ fontFamily: "${globalFont}" }}>
-${advancedStyleBlock}${rowsCode}
+${advancedStyleBlock}${animationStyleBlock}${rowsCode}
     </div>
   );
 }
