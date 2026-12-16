@@ -166,10 +166,66 @@ function carouselToJSX(el, indent, hide) {
   const duration = Math.max(0.1, Math.min(Number(el.transitionDuration) || 0.5, 3));
   const interval = Math.max(1, Math.min(Number(el.interval) || 5, 60)) * 1000;
   const slideWidth = Math.max(1, Math.min(Number(el.slideWidth) || 30, 100));
+  const slideGap = Math.max(0, Math.min(Number(el.slideGap ?? 16) || 0, 64));
   const textAlign = ['left', 'center', 'right'].includes(el.textAlign) ? el.textAlign : 'left';
+  const scaleActiveSlide = el.activeScale !== false;
+  const activeScale = Math.max(1.02, Math.min(Number(el.activeScaleValue ?? (typeof el.activeScale === 'number' ? el.activeScale : 1.06)) || 1.06, 1.2));
+  const activeBorder = el.activeBorder !== false;
+  const activeBorderColor = el.activeBorderColor || '#2563eb';
+  const activeHighlight = el.activeHighlight !== false;
+  const getDeviceVisibility = (key, legacyKey) => {
+    const visibility = el[key] || {};
+    const fallback = el[legacyKey] !== false;
+    return {
+      mobile: visibility.mobile ?? fallback,
+      tablet: visibility.tablet ?? fallback,
+      desktop: visibility.desktop ?? fallback,
+    };
+  };
+  const responsiveDisplayClass = (visibility, display) => [
+    visibility.mobile ? display : 'hidden',
+    `sm:${visibility.tablet ? display : 'hidden'}`,
+    `lg:${visibility.desktop ? display : 'hidden'}`,
+  ].join(' ');
+  const arrowsVisibility = getDeviceVisibility('showArrowsByDevice', 'showArrows');
+  const dotsVisibility = getDeviceVisibility('showDotsByDevice', 'showDots');
+  const arrowsDisplayClass = responsiveDisplayClass(arrowsVisibility, 'grid');
+  const dotsDisplayClass = responsiveDisplayClass(dotsVisibility, 'flex');
+  const showArrows = Object.values(arrowsVisibility).some(Boolean);
+  const showDots = Object.values(dotsVisibility).some(Boolean);
+  const overlayPosition = ['top-left', 'top-center', 'top-right', 'center-left', 'center', 'center-right', 'bottom-left', 'bottom-center', 'bottom-right'].includes(el.textOverlayPosition)
+    ? el.textOverlayPosition
+    : 'bottom-left';
+  const [overlayVertical, overlayHorizontal = 'center'] = overlayPosition === 'center' ? ['center', 'center'] : overlayPosition.split('-');
+  const overlayPositionStyle = {
+    justifyContent: overlayVertical === 'top' ? 'flex-start' : overlayVertical === 'bottom' ? 'flex-end' : 'center',
+    alignItems: overlayHorizontal === 'left' ? 'flex-start' : overlayHorizontal === 'right' ? 'flex-end' : 'center',
+    textAlign: overlayHorizontal === 'left' ? 'left' : overlayHorizontal === 'right' ? 'right' : 'center',
+  };
   const isFade = el.transition === 'fade';
   const animationStyle = getComponentAnimationStyle(el);
   if (Object.keys(animationStyle).length > 0 || isFade) _needsAnimationCss = true;
+  const slideContent = (slide, activeExpression) => el.textOverlay
+    ? `{${slide}.image ? <div className="relative w-full overflow-hidden rounded-lg">
+        <div className="relative h-80 w-full overflow-hidden rounded-lg">
+          <img key={${slide}.image} draggable={false} src={${slide}.image} alt={${slide}.alt || ""} className="block h-full w-full object-cover" style={{...${JSON.stringify(animationStyle)}, userSelect: "none"}} />
+        </div>
+        <div className="absolute inset-0 flex flex-col rounded-lg bg-gradient-to-t from-black/75 via-black/10 to-transparent p-5 text-white" style={{...${JSON.stringify(overlayPositionStyle)}, ...(${activeExpression} ? ${JSON.stringify(animationStyle)} : {})}}>
+          {${slide}.title && <h3 className="m-0 text-lg font-semibold">{${slide}.title}</h3>}
+          {${slide}.text && <p className="mb-0 mt-1 text-sm leading-relaxed">{${slide}.text}</p>}
+        </div>
+      </div> : <div className="px-5 py-4" style={{...((${activeExpression}) ? ${JSON.stringify(animationStyle)} : {}), textAlign: "${textAlign}"}}>
+          {${slide}.title && <h3 className="m-0 text-lg font-semibold text-gray-900">{${slide}.title}</h3>}
+          {${slide}.text && <p className="mb-0 mt-1 text-sm leading-relaxed text-gray-600">{${slide}.text}</p>}
+        </div>}`
+    : `{${slide}.image && <div className="h-80 w-full overflow-hidden rounded-lg">
+          <img key={${slide}.image} draggable={false} src={${slide}.image} alt={${slide}.alt || ""} className="block h-full w-full object-cover" style={{...${JSON.stringify(animationStyle)}, userSelect: "none"}} />
+        </div>}
+        <div className="px-5 py-4" style={{...((${activeExpression}) ? ${JSON.stringify(animationStyle)} : {}), textAlign: "${textAlign}"}}>
+          {${slide}.title && <h3 className="m-0 text-lg font-semibold text-gray-900">{${slide}.title}</h3>}
+          {${slide}.text && <p className="mb-0 mt-1 text-sm leading-relaxed text-gray-600">{${slide}.text}</p>}
+        </div>`;
+  const activeSlideStyle = (isActive) => `transform: ${scaleActiveSlide ? `((${isActive}) ? "scale(${activeScale})" : "scale(1)")` : '"scale(1)"'}, transition: "transform ${duration}s ease, box-shadow ${duration}s ease, outline-color ${duration}s ease", zIndex: (${isActive}) ? 1 : 0, outline: ((${isActive}) && ${activeBorder}) ? ${JSON.stringify(`2px solid ${activeBorderColor}`)} : "2px solid transparent", boxShadow: ((${isActive}) && ${activeHighlight}) ? "0 12px 30px rgba(37, 99, 235, 0.25)" : "none"`;
 
   const componentDefinition = `function ${componentName}() {
   const slides = ${JSON.stringify(slides)};
@@ -212,29 +268,21 @@ function carouselToJSX(el, indent, hide) {
   return (
     <section id="${carouselId}" data-carousel-id="${carouselId}" aria-label="Image carousel" aria-roledescription="carousel" className="${hide} relative w-full overflow-hidden rounded-xl bg-white" style={{...${JSON.stringify(animationStyle)}, touchAction: "pan-y"}} onPointerDown={handlePointerDown} onPointerUp={handlePointerUp} onPointerCancel={() => { swipeStart.current = null; }} onClick={(event) => { if (!suppressClick.current) return; suppressClick.current = false; event.stopPropagation(); }} onDragStart={(event) => event.preventDefault()}>
       ${isFade
-        ? `<article id={\`${carouselId}-slide-\${safeIndex + 1}\`} key={safeIndex} className="cb-carousel-motion" style={{animation: "cbCarouselFade ${duration}s ease both", width: "${slideWidth}%", margin: "0 auto"}}>
-        {activeSlide.image && <img draggable={false} src={activeSlide.image} alt={activeSlide.alt || ""} className="h-80 w-full object-cover" style={{userSelect: "none"}} />}
-        <div key={\`${carouselId}-content-\${safeIndex}\`} className="px-5 py-4" style={{...${JSON.stringify(animationStyle)}, textAlign: "${textAlign}"}}>
-          {activeSlide.title && <h3 className="m-0 text-lg font-semibold text-gray-900">{activeSlide.title}</h3>}
-          {activeSlide.text && <p className="mb-0 mt-1 text-sm leading-relaxed text-gray-600">{activeSlide.text}</p>}
-        </div>
+        ? `<article id={\`${carouselId}-slide-\${safeIndex + 1}\`} key={safeIndex} className="cb-carousel-motion w-full rounded-lg" style={{animation: "cbCarouselFade ${duration}s ease both", width: "${slideWidth}%", margin: "0 auto", ${activeSlideStyle(true)}}}>
+        ${slideContent('activeSlide', 'true')}
       </article>`
-        : `<div className="cb-carousel-motion flex w-full items-start justify-center" style={{gap: "${Math.min(3, Math.max(0, (100 - slideWidth * 3) / 4))}%", transition: "transform ${duration}s ease"}}>
+        : `<div className="cb-carousel-motion flex w-full items-center justify-center py-10" style={{gap: "${slideGap}px", transition: "transform ${duration}s ease"}}>
         {adjacentSlides.map(({ slide, index, offset }) => (
-          <article id={\`${carouselId}-slide-\${offset + 2}-\${index + 1}\`} key={\`\${offset}-\${index}\`} className="shrink-0" style={{flex: "0 0 ${slideWidth}%"}}>
-            {slide.image && <img draggable={false} src={slide.image} alt={slide.alt || ""} className="h-80 w-full object-cover" style={{userSelect: "none"}} />}
-            <div key={offset === 0 ? \`${carouselId}-content-\${safeIndex}\` : undefined} className="px-5 py-4" style={{...(offset === 0 ? ${JSON.stringify(animationStyle)} : {}), textAlign: "${textAlign}"}}>
-              {slide.title && <h3 className="m-0 text-lg font-semibold text-gray-900">{slide.title}</h3>}
-              {slide.text && <p className="mb-0 mt-1 text-sm leading-relaxed text-gray-600">{slide.text}</p>}
-            </div>
+          <article id={\`${carouselId}-slide-\${offset + 2}-\${index + 1}\`} key={offset} className="shrink-0 rounded-lg" style={{flex: "0 0 ${slideWidth}%", ${activeSlideStyle('offset === 0')}}}>
+            ${slideContent('slide', 'offset === 0')}
           </article>
         ))}
       </div>`}
-      {slides.length > 1 && ${el.showArrows !== false} && <>
-        <button type="button" aria-label="Previous slide" onClick={() => goTo(activeIndex - 1)} className="absolute left-3 top-1/3 rounded-full bg-black/50 px-3 py-2 text-white">‹</button>
-        <button type="button" aria-label="Next slide" onClick={() => goTo(activeIndex + 1)} className="absolute right-3 top-1/3 rounded-full bg-black/50 px-3 py-2 text-white">›</button>
+      {slides.length > 1 && ${showArrows} && <>
+        <button type="button" aria-label="Previous slide" onClick={() => goTo(activeIndex - 1)} className="${arrowsDisplayClass} absolute left-3 top-1/3 rounded-full bg-black/50 px-3 py-2 text-white">‹</button>
+        <button type="button" aria-label="Next slide" onClick={() => goTo(activeIndex + 1)} className="${arrowsDisplayClass} absolute right-3 top-1/3 rounded-full bg-black/50 px-3 py-2 text-white">›</button>
       </>}
-      {slides.length > 1 && ${el.showDots !== false} && <div className="flex justify-center gap-2 pb-3" role="group" aria-label="Choose carousel slide">
+      {slides.length > 1 && ${showDots} && <div className="${dotsDisplayClass} justify-center gap-2 pb-3" role="group" aria-label="Choose carousel slide">
         {slides.map((_, index) => <button key={index} type="button" aria-label={\`Go to slide \${index + 1}\`} aria-current={index === safeIndex} onClick={() => goTo(index)} className={\`h-2.5 w-2.5 rounded-full \${index === safeIndex ? "bg-blue-600" : "bg-gray-300"}\`} />)}
       </div>}
     </section>

@@ -106,7 +106,14 @@ const defaultElementProps = {
   },
   carousel: {
     slideWidth: 30,
+    slideGap: 16,
     textAlign: 'left',
+    textOverlay: false,
+    textOverlayPosition: 'bottom-left',
+    activeScale: 1.06,
+    activeBorder: true,
+    activeBorderColor: '#2563eb',
+    activeHighlight: true,
     slides: [
       { image: 'https://placehold.co/1200x520/e0e7ff/6366f1?text=Slide+1', alt: 'First slide', title: 'First slide', text: 'Add a short description for this slide.' },
       { image: 'https://placehold.co/1200x520/dbeafe/2563eb?text=Slide+2', alt: 'Second slide', title: 'Second slide', text: 'Share another highlight with your audience.' },
@@ -114,6 +121,8 @@ const defaultElementProps = {
     ],
     showArrows: true,
     showDots: true,
+    showArrowsByDevice: { desktop: true, tablet: true, mobile: true },
+    showDotsByDevice: { desktop: true, tablet: true, mobile: true },
     autoPlay: false,
     interval: 5,
     transition: 'slide',
