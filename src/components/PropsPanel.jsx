@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import ImageUploadField from './ImageUploadField';
 import useBuilderStore from '../store/builderStore';
 import { authenticatedFetch } from '../utils/api';
@@ -496,8 +496,76 @@ function CarouselProps({ el, update }) {
             ]}
           />
         </Field>
-        <Toggle checked={el.showArrows !== false} onChange={(v) => update({ showArrows: v })} label="Show arrows" />
-        <Toggle checked={el.showDots !== false} onChange={(v) => update({ showDots: v })} label="Show pagination dots" />
+        <Toggle checked={!!el.textOverlay} onChange={(v) => update({ textOverlay: v })} label="Overlay text on image" />
+        {el.textOverlay && (
+          <Field label="Overlay position">
+            <Sel
+              value={el.textOverlayPosition || 'bottom-left'}
+              onChange={(v) => update({ textOverlayPosition: v })}
+              options={[
+                { value: 'top-left', label: 'Top left' },
+                { value: 'top-center', label: 'Top center' },
+                { value: 'top-right', label: 'Top right' },
+                { value: 'center-left', label: 'Center left' },
+                { value: 'center', label: 'Center' },
+                { value: 'center-right', label: 'Center right' },
+                { value: 'bottom-left', label: 'Bottom left' },
+                { value: 'bottom-center', label: 'Bottom center' },
+                { value: 'bottom-right', label: 'Bottom right' },
+              ]}
+            />
+          </Field>
+        )}
+        <Field label="Gap between slides (px)">
+          <Inp
+            type="number"
+            value={el.slideGap ?? 16}
+            onChange={(v) => update({ slideGap: Math.max(0, Math.min(64, Number(v) || 0)) })}
+            min={0}
+            max={64}
+          />
+        </Field>
+        <Toggle checked={el.activeScale !== false} onChange={(v) => update({ activeScale: v ? (el.activeScaleValue ?? 1.06) : false })} label="Enlarge active slide" />
+        {el.activeScale !== false && (
+          <Field label="Active slide scale">
+            <Sel
+              value={String(el.activeScaleValue ?? (typeof el.activeScale === 'number' ? el.activeScale : 1.06))}
+              onChange={(v) => update({ activeScaleValue: Number(v), activeScale: true })}
+              options={[
+                { value: '1.02', label: '2% larger' },
+                { value: '1.04', label: '4% larger' },
+                { value: '1.06', label: '6% larger' },
+                { value: '1.08', label: '8% larger' },
+                { value: '1.1', label: '10% larger' },
+                { value: '1.15', label: '15% larger' },
+                { value: '1.2', label: '20% larger' },
+              ]}
+            />
+          </Field>
+        )}
+        <Toggle checked={el.activeBorder !== false} onChange={(v) => update({ activeBorder: v })} label="Border active slide" />
+        {el.activeBorder !== false && (
+          <Field label="Active slide border color">
+            <ColorPicker value={el.activeBorderColor || '#2563eb'} onChange={(v) => update({ activeBorderColor: v })} />
+          </Field>
+        )}
+        <Toggle checked={el.activeHighlight !== false} onChange={(v) => update({ activeHighlight: v })} label="Highlight active slide" />
+        <Section title="Responsive controls">
+          {['desktop', 'tablet', 'mobile'].map((device) => (
+            <Fragment key={device}>
+              <Toggle
+                checked={el.showArrowsByDevice?.[device] ?? (el.showArrows !== false)}
+                onChange={(v) => update({ showArrowsByDevice: { ...el.showArrowsByDevice, [device]: v } })}
+                label={`Show arrows on ${device}`}
+              />
+              <Toggle
+                checked={el.showDotsByDevice?.[device] ?? (el.showDots !== false)}
+                onChange={(v) => update({ showDotsByDevice: { ...el.showDotsByDevice, [device]: v } })}
+                label={`Show pagination dots on ${device}`}
+              />
+            </Fragment>
+          ))}
+        </Section>
         <Toggle checked={!!el.autoPlay} onChange={(v) => update({ autoPlay: v })} label="Auto play" />
         {el.autoPlay && <Field label="Autoplay interval (seconds)"><Inp type="number" value={el.interval ?? 5} onChange={(v) => update({ interval: Math.max(1, Math.min(60, Number(v) || 1)) })} min={1} max={60} /></Field>}
         <Field label="Slide transition">
