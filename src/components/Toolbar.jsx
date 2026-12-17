@@ -18,6 +18,7 @@ export default function Toolbar({
   onDeployVercel,
   vercelConnected,
   isDeploying,
+  deploymentState,
   canUndo,
   canRedo,
   onSavePage,
@@ -36,6 +37,9 @@ export default function Toolbar({
   const navigate = useNavigate();
   const { device, setDevice, clearAll, undo, redo, documents, activeDocId, renameDocument } = useBuilderStore();
   const isPublished = pageMeta?.status === 'PUBLISHED';
+  const deploymentFailed = ['ERROR', 'CANCELED', 'CANCELLED'].includes(
+    String(deploymentState || '').toUpperCase(),
+  );
   const activeDocument = documents.find((document) => document.id === activeDocId);
   const isAiDocument = activeDocument?.source === 'ai';
   const [jsonMenuOpen, setJsonMenuOpen] = useState(false);
@@ -384,10 +388,18 @@ export default function Toolbar({
           <button
             onClick={onDeployVercel}
             disabled={!vercelConnected || isDeploying}
-            title={vercelConnected ? 'Deploy the current Builder project directly to Vercel' : 'Add a Vercel token in Dashboard > Settings'}
+            title={vercelConnected
+              ? deploymentFailed
+                ? 'Retry deployment to Vercel'
+                : 'Deploy the current Builder project directly to Vercel'
+              : 'Add a Vercel token in Dashboard > Settings'}
             className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-black hover:bg-gray-800 disabled:opacity-50 rounded-lg transition-colors duration-150"
           >
-            <span>{isDeploying ? 'Deploying...' : 'Deploy to Vercel'}</span>
+            <span>
+              {isDeploying
+                ? deploymentFailed ? 'Retrying deployment...' : 'Deployment in progress...'
+                : deploymentFailed ? 'Retry deployment' : 'Deploy to Vercel'}
+            </span>
           </button>
         )}
       </div>
