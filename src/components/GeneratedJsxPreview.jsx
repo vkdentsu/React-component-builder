@@ -1,11 +1,11 @@
 import { useMemo } from "react";
 import { createGeneratedJsxPreviewDocument } from "../utils/generatedJsxPreview";
 
-export default function GeneratedJsxPreview({ componentName, jsx }) {
+export default function GeneratedJsxPreview({ componentName, jsx, componentProps }) {
     const { document, error } = useMemo(() => {
         try {
             return {
-                document: createGeneratedJsxPreviewDocument(componentName, jsx),
+                document: createGeneratedJsxPreviewDocument(componentName, jsx, componentProps),
                 error: "",
             };
         } catch (previewError) {
@@ -14,7 +14,7 @@ export default function GeneratedJsxPreview({ componentName, jsx }) {
                 error: previewError.message || "Unable to compile the generated JSX.",
             };
         }
-    }, [componentName, jsx]);
+    }, [componentName, jsx, componentProps]);
 
     if (error) {
         return (

@@ -829,7 +829,7 @@ export default function ElementPreview({ el, device, publishedPages, draftPages,
 
   switch (el.type) {
     case 'generated-jsx':
-      return <GeneratedJsxPreview componentName={el.componentName} jsx={el.jsx} />;
+      return <GeneratedJsxPreview componentName={el.componentName} jsx={el.jsx} componentProps={el.componentProps} />;
 
     case 'button': {
       const typography = getResponsiveTypographyStyles(el, device);

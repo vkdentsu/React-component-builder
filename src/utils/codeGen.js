@@ -514,7 +514,11 @@ const elInnerToJSX = (el, indent = '          ') => {
 
   switch (el.type) {
     case 'generated-jsx': {
-      const previewDocument = createGeneratedJsxPreviewDocument(el.componentName, el.jsx);
+      const previewDocument = createGeneratedJsxPreviewDocument(
+        el.componentName,
+        el.jsx,
+        el.componentProps,
+      );
       const title = JSON.stringify(`${el.componentName || 'Generated'} component`);
       return `${indent}<iframe title={${title}} sandbox="allow-scripts" srcDoc={${JSON.stringify(previewDocument)}} style={{display:"block",width:"100%",height:"560px",border:0}} />`;
     }

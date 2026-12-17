@@ -1,6 +1,6 @@
 import * as Babel from "@babel/standalone";
 
-export function createGeneratedJsxPreviewDocument(pageName, generatedJSX) {
+export function createGeneratedJsxPreviewDocument(pageName, generatedJSX, componentProps = {}) {
     if (!generatedJSX) {
         throw new Error("No generated JSX content found.");
     }
@@ -44,6 +44,11 @@ export function createGeneratedJsxPreviewDocument(pageName, generatedJSX) {
     if (!safePageName) {
         throw new Error("Invalid component name.");
     }
+    const safeComponentProps = componentProps
+        && typeof componentProps === "object"
+        && !Array.isArray(componentProps)
+        ? componentProps
+        : {};
 
     const runtimeCode = `
         ${hookSetup}
@@ -54,7 +59,10 @@ export function createGeneratedJsxPreviewDocument(pageName, generatedJSX) {
         }
 
         const root = ReactDOM.createRoot(document.getElementById("root"));
-        root.render(React.createElement(${safePageName}));
+        root.render(React.createElement(
+            ${safePageName},
+            JSON.parse(${JSON.stringify(JSON.stringify(safeComponentProps))})
+        ));
     `;
     const safeRuntimeCode = JSON.stringify(runtimeCode).replace(/</g, "\\u003c");
 

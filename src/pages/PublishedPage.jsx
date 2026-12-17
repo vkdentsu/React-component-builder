@@ -327,7 +327,7 @@ function PublishedRows({ rows, device, publishedPages, draftPages, onNavigatePub
   );
 }
 
-function GeneratedJsxFrame({ pageName, generatedJSX }) {
+function GeneratedJsxFrame({ pageName, generatedJSX, componentProps }) {
   const { previewDocument, error } = useMemo(() => {
     if (!generatedJSX) {
       return { previewDocument: '', error: 'No generated JSX content found.' };
@@ -374,7 +374,14 @@ function GeneratedJsxFrame({ pageName, generatedJSX }) {
         ${result.code}
         if (typeof ${safePageName} !== "undefined") {
           const root = ReactDOM.createRoot(document.getElementById("root"));
-          root.render(React.createElement(${safePageName}));
+          root.render(React.createElement(
+            ${safePageName},
+            JSON.parse(${JSON.stringify(JSON.stringify(
+              componentProps && typeof componentProps === 'object' && !Array.isArray(componentProps)
+                ? componentProps
+                : {},
+            ))})
+          ));
         }
       `;
 
@@ -404,7 +411,7 @@ function GeneratedJsxFrame({ pageName, generatedJSX }) {
     } catch (err) {
       return { previewDocument: '', error: err.message || 'Unable to render published JSX.' };
     }
-  }, [generatedJSX, pageName]);
+  }, [componentProps, generatedJSX, pageName]);
 
   if (error) {
     return (
@@ -622,7 +629,13 @@ export default function PublishedPage() {
   }
 
   if (rawContent.type === 'generated-jsx') {
-    return <GeneratedJsxFrame pageName={page.name} generatedJSX={rawContent.jsx} />;
+    return (
+      <GeneratedJsxFrame
+        pageName={page.name}
+        generatedJSX={rawContent.jsx}
+        componentProps={rawContent.componentProps}
+      />
+    );
   }
 
   const rawRows = Array.isArray(rawContent.rows)
