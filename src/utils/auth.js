@@ -41,6 +41,7 @@ export function saveAuthSession(session) {
 
   localStorage.setItem(AUTH_TOKEN_KEY, session.accessToken);
   saveAuthUser(session.user);
+  window.dispatchEvent(new Event("auth:session-changed"));
 }
 
 export function clearAuthSession() {

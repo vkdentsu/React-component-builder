@@ -20,6 +20,8 @@ import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
 import PublishedPage from "./pages/PublishedPage";
 import { clearAuthSession, hasUnexpiredAuthToken } from "./utils/auth";
+import { AiModeProvider } from "./context/AiModeProvider";
+import useAiMode from "./context/useAiMode";
 
 function RequireAuth({ children }) {
   const location = useLocation();
@@ -51,23 +53,57 @@ function AuthRedirector() {
   return null;
 }
 
+function RequireAiEnabled({ children }) {
+  const { aiEnabled, loading } = useAiMode();
+  const location = useLocation();
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-sm text-slate-600">
+        Loading your AI settings…
+      </div>
+    );
+  }
+
+  if (!aiEnabled) {
+    const routeState = location.state || {};
+    return (
+      <Navigate
+        to="/custom-builder"
+        replace
+        state={{
+          manualFallback: routeState.manualFallback || {
+            message: "AI mode is turned off in your settings. You can continue building manually.",
+            pageName: routeState.pageName || "",
+            prompt: routeState.prompt || "",
+            referenceImage: routeState.desktopFile || null,
+          },
+        }}
+      />
+    );
+  }
+
+  return children;
+}
+
 function App() {
   return (
     <BrowserRouter>
-      <AuthRedirector />
-      <Routes>
+      <AiModeProvider>
+        <AuthRedirector />
+        <Routes>
         <Route path="/" element={<Home />} />
         <Route
           path="/upload"
-          element={<RequireAuth><UploadDesign /></RequireAuth>}
+          element={<RequireAuth><RequireAiEnabled><UploadDesign /></RequireAiEnabled></RequireAuth>}
         />
         <Route
           path="/generate-ai"
-          element={<RequireAuth><GenerateWithAI /></RequireAuth>}
+          element={<RequireAuth><RequireAiEnabled><GenerateWithAI /></RequireAiEnabled></RequireAuth>}
         />
         <Route
           path="/processing"
-          element={<RequireAuth><Processing /></RequireAuth>}
+          element={<RequireAuth><RequireAiEnabled><Processing /></RequireAiEnabled></RequireAuth>}
         />
         <Route path="/generated" element={<GeneratedProject />} />
         <Route
@@ -107,7 +143,8 @@ function App() {
         <Route path="/projects/:projectId" element={<RequireAuth><Dashboard initialTab="projects" /></RequireAuth>} />
         <Route path="/:projectSlug/:pageSlug" element={<RequireAuth><PublishedPage /></RequireAuth>} />
         <Route path="/:slug" element={<RequireAuth><PublishedPage /></RequireAuth>} />
-      </Routes>
+        </Routes>
+      </AiModeProvider>
     </BrowserRouter>
   );
 }

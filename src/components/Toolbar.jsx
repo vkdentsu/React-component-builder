@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Monitor, Tablet, Smartphone, Trash2, Code2, Undo2, Redo2, Eye, Upload, FileJson, ArrowLeft, Save, Globe, ExternalLink, ChevronDown, Pencil, Check, X, RefreshCw } from 'lucide-react';
 import useBuilderStore from '../store/builderStore';
 import DocumentSwitcher from './DocumentSwitcher';
+import useAiMode from '../context/useAiMode';
 
 const DEVICES = [
   { id: 'desktop', label: 'Desktop', Icon: Monitor },
@@ -35,6 +36,7 @@ export default function Toolbar({
   guestMode = false,
 }) {
   const navigate = useNavigate();
+  const { aiEnabled } = useAiMode();
   const { device, setDevice, clearAll, undo, redo, documents, activeDocId, renameDocument } = useBuilderStore();
   const isPublished = pageMeta?.status === 'PUBLISHED';
   const deploymentFailed = ['ERROR', 'CANCELED', 'CANCELLED'].includes(
@@ -42,6 +44,7 @@ export default function Toolbar({
   );
   const activeDocument = documents.find((document) => document.id === activeDocId);
   const isAiDocument = activeDocument?.source === 'ai';
+  const returnToAiGenerator = aiEnabled && (isAiDocument || guestMode);
   const [jsonMenuOpen, setJsonMenuOpen] = useState(false);
   const [isRenamingAiDocument, setIsRenamingAiDocument] = useState(false);
   const [aiDocumentName, setAiDocumentName] = useState('');
@@ -91,12 +94,12 @@ export default function Toolbar({
       {/* Brand + document switcher */}
       <div className="flex items-center gap-1.5 min-w-0 shrink">
         <button
-          onClick={() => navigate(isAiDocument ? '/generate-ai' : guestMode ? '/generate-ai' : '/dashboard')}
+          onClick={() => navigate(returnToAiGenerator ? '/generate-ai' : '/dashboard')}
           className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg border border-slate-200 transition-colors shrink-0"
-          title={isAiDocument || guestMode ? 'Return to AI generation' : 'Return to Dashboard'}
+          title={returnToAiGenerator ? 'Return to AI generation' : 'Return to Dashboard'}
         >
           <ArrowLeft size={13} />
-          <span className="hidden sm:inline">{isAiDocument || guestMode ? 'AI Generator' : 'Dashboard'}</span>
+          <span className="hidden sm:inline">{returnToAiGenerator ? 'AI Generator' : 'Dashboard'}</span>
         </button>
         <div className="w-6 h-6 rounded-md bg-gradient-to-br from-blue-500 to-violet-600 hidden sm:flex items-center justify-center shrink-0">
           <Code2 size={13} className="text-white" />

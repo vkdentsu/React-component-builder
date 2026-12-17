@@ -86,7 +86,10 @@ const SAMPLE_CARDS = [
   },
 ];
 
+import useAiMode from '../context/useAiMode';
+
 export default function HomeAnimation() {
+  const { aiEnabled } = useAiMode();
   const [stage, setStage] = useState(0);
   const [uploaded, setUploaded] = useState(false);
   const [processing, setProcessing] = useState(false);
@@ -388,9 +391,9 @@ export default function HomeAnimation() {
         <div className="workflowCTA">
           <button
             type="button"
-            onClick={() => window.location.assign("/upload")}
+            onClick={() => window.location.assign(aiEnabled ? "/upload" : "/custom-builder")}
           >
-            Upload Design →
+            {aiEnabled ? "Upload Design →" : "Build Manually →"}
           </button>
         </div>
       </div>

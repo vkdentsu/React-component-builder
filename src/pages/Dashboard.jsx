@@ -41,6 +41,7 @@ import Projects from "./Projects";
 import SavedComponentPreviewModal from "../components/SavedComponentPreviewModal";
 import SavedPagePreviewModal from "../components/SavedPagePreviewModal";
 import { generateJSX } from "../utils/codeGen";
+import useAiMode from "../context/useAiMode";
 
 const isDesignConvertedPage = (page) => page.contentJson?.type === 'generated-jsx';
 const isDesignConvertedComponent = (component) =>
@@ -54,6 +55,15 @@ const isDesignConvertedComponent = (component) =>
 export default function Dashboard({ initialTab = 'dashboard' }) {
     const navigate = useNavigate();
     const location = useLocation();
+    const {
+        aiEnabled,
+        loading: aiModeLoading,
+        saving: aiModeSaving,
+        loadError: aiModeLoadError,
+        updateAiEnabled,
+    } = useAiMode();
+    const [aiModeSaveError, setAiModeSaveError] = useState('');
+    const [aiModeMessage, setAiModeMessage] = useState('');
 
     // Tab State: dashboard | projects | pages | themes | media | settings
     const determineInitialTab = () => {
@@ -170,6 +180,20 @@ export default function Dashboard({ initialTab = 'dashboard' }) {
     const showToast = (message, type = 'success') => {
         setToast({ message, type });
         setTimeout(() => setToast(null), 3500);
+    };
+
+    const handleAiModeChange = async (event) => {
+        const enabled = event.target.checked;
+        setAiModeSaveError('');
+        setAiModeMessage('');
+        try {
+            const savedValue = await updateAiEnabled(enabled);
+            setAiModeMessage(savedValue
+                ? 'AI features are enabled for your account.'
+                : 'Manual-only mode is enabled. AI features are turned off.');
+        } catch (modeError) {
+            setAiModeSaveError(modeError.message || 'Could not save your AI mode setting.');
+        }
     };
 
     // Click outside listener for profile dropdown
@@ -1630,6 +1654,41 @@ export default function Dashboard({ initialTab = 'dashboard' }) {
                                     Global application parameters, database connection, and API status.
                                 </p>
                             </div>
+
+                            <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6">
+                                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                                    <div className="max-w-2xl">
+                                        <h2 className="text-sm font-semibold text-slate-800">AI features</h2>
+                                        <p className="mt-1 text-xs text-slate-500">
+                                            Turn this off to use the manual builder only. Your existing pages and components remain available.
+                                        </p>
+                                    </div>
+                                    <label className="inline-flex cursor-pointer items-center gap-3 self-start sm:self-auto">
+                                        <span className="text-sm font-medium text-slate-700">
+                                            {aiEnabled ? 'AI mode' : 'Manual only'}
+                                        </span>
+                                        <input
+                                            type="checkbox"
+                                            role="switch"
+                                            aria-label="Enable AI features"
+                                            checked={aiEnabled}
+                                            disabled={aiModeLoading || aiModeSaving}
+                                            onChange={handleAiModeChange}
+                                            className="h-5 w-5 accent-blue-600 disabled:cursor-wait"
+                                        />
+                                    </label>
+                                </div>
+                                {(aiModeLoadError || aiModeSaveError) && (
+                                    <p role="alert" className="mt-3 text-xs text-rose-600">
+                                        {aiModeSaveError || `Could not verify the saved setting: ${aiModeLoadError}`}
+                                    </p>
+                                )}
+                                {aiModeMessage && !aiModeSaveError && (
+                                    <p role="status" className="mt-3 text-xs text-emerald-700">
+                                        {aiModeMessage}
+                                    </p>
+                                )}
+                            </section>
 
                             <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 space-y-5">
                                 <div>

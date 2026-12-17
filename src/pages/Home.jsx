@@ -10,9 +10,11 @@ import {
   getAuthUser,
   hasUnexpiredAuthToken,
 } from "../utils/auth";
+import useAiMode from "../context/useAiMode";
 
 export default function Home() {
   const navigate = useNavigate();
+  const { aiEnabled } = useAiMode();
   const currentUser = hasUnexpiredAuthToken() ? getAuthUser() : null;
   const profileDisplayName = currentUser?.name?.trim() || "My Profile";
   const [profileOpen, setProfileOpen] = useState(false);
@@ -45,7 +47,8 @@ export default function Home() {
           <div className="navLinks">
             {/* <a href="#get-started">Get started</a> */}
             <a href="#design-workflow">Build Using Design</a>
-            <Link to="/generate-ai">Generate with AI</Link>
+            {aiEnabled && <Link to="/generate-ai">Generate with AI</Link>}
+            <Link to="/custom-builder">Build Manually</Link>
             <a href="#component-workflow">Build Using Components</a>
             {currentUser ? (
               <div className="profileMenu" ref={profileRef}>
@@ -96,20 +99,31 @@ export default function Home() {
           </p>
 
           <div className="btns">
+            {aiEnabled && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => navigate("/upload")}
+                >
+                  Build Using Design
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-green"
+                  onClick={() => navigate("/generate-ai")}
+                >
+                  <Sparkles size={18} aria-hidden="true" />
+                  Generate with AI
+                </button>
+              </>
+            )}
             <button
               type="button"
-              className="btn btn-primary"
-              onClick={() => navigate("/upload")}
+              className="btn btn-dark"
+              onClick={() => navigate("/custom-builder")}
             >
-              Build Using Design
-            </button>
-            <button
-              type="button"
-              className="btn btn-green"
-              onClick={() => navigate("/generate-ai")}
-            >
-              <Sparkles size={18} aria-hidden="true" />
-              Generate with AI
+              Build Manually
             </button>
             <button
               type="button"

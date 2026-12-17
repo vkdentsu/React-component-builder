@@ -115,7 +115,7 @@ export default function PageAssistantPanel({ open, onClose, onReviewPage, page }
       }]);
     } catch (requestError) {
       setMessages((current) => current.filter((message) => message.id !== userMessage.id));
-      setError(requestError.message || 'Could not send your request. Please try again.');
+      setError(`${requestError.message || 'Could not send your request.'} You can continue editing this page manually; your request is preserved.`);
       setPrompt(trimmedPrompt);
     } finally {
       setIsSending(false);

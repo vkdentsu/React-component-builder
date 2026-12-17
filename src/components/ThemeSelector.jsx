@@ -2,8 +2,10 @@ import { useState, useRef, useEffect } from 'react';
 import { ChevronDown, Plus, Sliders, Copy, Check, Sparkles } from 'lucide-react';
 import useBuilderStore from '../store/builderStore';
 import AiThemeGeneratorModal from './AiThemeGeneratorModal';
+import useAiMode from '../context/useAiMode';
 
 export default function ThemeSelector() {
+  const { aiEnabled } = useAiMode();
   const {
     activeTheme,
     availableThemes,
@@ -14,6 +16,7 @@ export default function ThemeSelector() {
 
   const [open, setOpen] = useState(false);
   const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [fallbackNotice, setFallbackNotice] = useState('');
   const ref = useRef(null);
 
   useEffect(() => {
@@ -131,16 +134,18 @@ export default function ThemeSelector() {
 
           {/* Footer - Open Configurator */}
           <div className="p-2 border-t border-gray-100 bg-gray-50/80 space-y-1.5">
-            <button
-              onClick={() => {
-                setOpen(false);
-                setAiModalOpen(true);
-              }}
-              className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold text-white bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 shadow-2xs transition-colors"
-            >
-              <Sparkles size={13} />
-              Generate Theme with AI
-            </button>
+            {aiEnabled && (
+              <button
+                onClick={() => {
+                  setOpen(false);
+                  setAiModalOpen(true);
+                }}
+                className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold text-white bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 shadow-2xs transition-colors"
+              >
+                <Sparkles size={13} />
+                Generate Theme with AI
+              </button>
+            )}
             <button
               onClick={() => {
                 setOpen(false);
@@ -155,14 +160,39 @@ export default function ThemeSelector() {
         </div>
       )}
 
-      <AiThemeGeneratorModal
-        isOpen={aiModalOpen}
-        onClose={() => setAiModalOpen(false)}
-        onCustomizeTheme={(themeId) => {
-          selectTheme(themeId);
-          openThemeModal('palette');
-        }}
-      />
+      {aiEnabled && (
+        <AiThemeGeneratorModal
+          isOpen={aiModalOpen}
+          onClose={() => setAiModalOpen(false)}
+          onFallback={(error) => {
+            setAiModalOpen(false);
+            openThemeModal('palette');
+            setFallbackNotice(`AI theme generation is unavailable. Switched to the manual theme editor. ${error.message}`);
+          }}
+          onCustomizeTheme={(themeId) => {
+            selectTheme(themeId);
+            openThemeModal('palette');
+          }}
+        />
+      )}
+      {fallbackNotice && (
+        <div
+          role="status"
+          className="fixed bottom-4 right-4 z-[90] max-w-sm rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950 shadow-lg"
+        >
+          <div className="flex items-start gap-3">
+            <p>{fallbackNotice}</p>
+            <button
+              type="button"
+              onClick={() => setFallbackNotice('')}
+              aria-label="Dismiss AI fallback message"
+              className="font-semibold"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

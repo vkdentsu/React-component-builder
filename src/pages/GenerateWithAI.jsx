@@ -15,7 +15,7 @@ import BrandLogo from "../components/BrandLogo";
 import PreviewModal from "../components/PreviewModal";
 import { authenticatedFetch } from "../utils/api";
 import { ensureUserTheme } from "../utils/ensureUserTheme";
-import { generateBuilderFromPrompt } from "../utils/aiService";
+import { generateBuilderFromPrompt, shouldFallbackToManual } from "../utils/aiService";
 import { generateJSX } from "../utils/codeGen";
 
 const MAX_PROMPT_LENGTH = 4000;
@@ -70,6 +70,19 @@ export default function GenerateWithAI() {
       const document = await generateBuilderFromPrompt(trimmedPrompt);
       setGeneratedDocument(document);
     } catch (generationError) {
+      if (shouldFallbackToManual(generationError)) {
+        navigate("/custom-builder", {
+          replace: true,
+          state: {
+            manualFallback: {
+              message: "AI generation is unavailable right now. You can continue in the manual builder; your request is preserved below.",
+              pageName: "New Page",
+              prompt: trimmedPrompt,
+            },
+          },
+        });
+        return;
+      }
       setError(generationError.message || "Gemini could not generate this page. Please try again.");
     } finally {
       setIsGenerating(false);

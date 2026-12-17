@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import {
     convertDesignToJSX,
     generateBuilderFromDesign,
+    shouldFallbackToManual,
 } from "../utils/aiService";
 import { generateJSX } from "../utils/codeGen";
 import BrandLogo from "../components/BrandLogo";
@@ -91,6 +92,20 @@ function Processing() {
                 console.error("Image design conversion failed:", error);
 
                 const message = error?.message || String(error);
+                if (shouldFallbackToManual(error)) {
+                    navigate("/custom-builder", {
+                        replace: true,
+                        state: {
+                            manualFallback: {
+                                message: "AI could not process this design. You can continue in the manual builder; the uploaded reference is preserved below.",
+                                pageName: pageName || "New Page",
+                                prompt: "",
+                                referenceImage: desktopFile,
+                            },
+                        },
+                    });
+                    return;
+                }
 
                 if (
                     error?.status === 429 ||

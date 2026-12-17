@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import useBuilderStore from '../store/builderStore';
 import { generateAiThemes } from '../utils/aiService';
+import { shouldFallbackToManual } from '../utils/aiService';
 import { authenticatedFetch } from '../utils/api';
 import { loadGoogleFont } from '../utils/loadGoogleFont';
 import { normalizeThemeConfig } from '../utils/themeDefaults';
@@ -215,6 +216,7 @@ export default function AiThemeGeneratorModal({
   onClose,
   onThemeSaved,
   onCustomizeTheme,
+  onFallback,
 }) {
   const { createTheme, availableThemes, selectTheme } = useBuilderStore();
 
@@ -308,7 +310,11 @@ export default function AiThemeGeneratorModal({
       setReferenceAnalysis(result.referenceAnalysis || null);
       setSelectedIndex(0);
     } catch (err) {
-      setError(err.message || 'Could not generate themes.');
+      if (shouldFallbackToManual(err) && onFallback) {
+        onFallback(err);
+      } else {
+        setError(err.message || 'Could not generate themes.');
+      }
     } finally {
       setGenerating(false);
     }

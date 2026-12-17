@@ -57,6 +57,12 @@ AI generation requires a signed-in user. Configure the server-side
 verify access tokens through `/api/auth/me`. The existing backend URL settings
 are used as a fallback.
 
+Users can enable or disable AI features in Dashboard > Settings. Manual-only
+mode hides AI actions and the backend rejects AI requests; page editing and
+other non-AI builder features remain available. If an AI generation request is
+unavailable or quota-limited, the editor opens in manual mode and retains the
+original prompt or uploaded design reference.
+
 Run `npm run db:generate` after changing the Prisma schema. Use
 `npm run db:migrate -- --name init` to create and apply a development migration,
 or `npm run db:deploy` to apply committed migrations. Start the backend with

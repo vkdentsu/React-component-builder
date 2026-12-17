@@ -42,6 +42,7 @@ import {
 } from '../utils/projectDeployment';
 import { hasUnexpiredAuthToken } from '../utils/auth';
 import { tokensToCssRules, tokensToCssString } from '../utils/themeDefaults';
+import useAiMode from '../context/useAiMode';
 
 function isHttpsUrl(value) {
   if (typeof value !== 'string') return false;
@@ -97,6 +98,7 @@ async function savePublishingResult(documentId, publishingResult) {
 export default function CustomBuilder() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { aiEnabled } = useAiMode();
   const [searchParams] = useSearchParams();
   const pageIdFromUrl = searchParams.get('pageId');
   const [exportOpen, setExportOpen] = useState(false);
@@ -106,6 +108,7 @@ export default function CustomBuilder() {
   const [pageReviewOpen, setPageReviewOpen] = useState(false);
   const [pageReviewSession, setPageReviewSession] = useState(0);
   const [aiAssistantOpen, setAiAssistantOpen] = useState(() => Boolean(location.state?.aiCreationPrompt));
+  const [manualFallback, setManualFallback] = useState(() => location.state?.manualFallback || null);
   const [aiAssistantSession, setAiAssistantSession] = useState(0);
   const [pageSettingsOpen, setPageSettingsOpen] = useState(false);
   const [activeDrag, setActiveDrag] = useState(null);
@@ -129,6 +132,7 @@ export default function CustomBuilder() {
   const [deploymentLogsCopied, setDeploymentLogsCopied] = useState(false);
   const loadedPublishingResultsRef = useRef(new Set());
   const initializedGeneratedLocationRef = useRef(null);
+  const initializedManualFallbackRef = useRef(null);
   const showToast = useCallback((message, type = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3500);
@@ -179,13 +183,33 @@ export default function CustomBuilder() {
   const loadedPageIdRef = useRef(null);
   const activeDocument = documents.find((document) => document.id === activeDocId);
   const canSaveAsComponent = isComponentMode || activeDocument?.source === 'ai';
-  const canUseAiAssistant = !isGuestMode
+  const canUseAiAssistant = aiEnabled
+    && !isGuestMode
     && !isComponentMode
     && (Boolean(activeDbPageId) || activeDocument?.source === 'ai');
   const openAiAssistant = () => {
     setAiAssistantSession((session) => session + 1);
     setAiAssistantOpen(true);
   };
+
+  useEffect(() => {
+    const fallback = location.state?.manualFallback;
+    if (!fallback || initializedManualFallbackRef.current === location.key) return;
+
+    initializedManualFallbackRef.current = location.key;
+    setManualFallback(fallback);
+    const name = typeof fallback.pageName === 'string' && fallback.pageName.trim()
+      ? fallback.pageName.trim()
+      : 'New Page';
+    const builder = useBuilderStore.getState();
+    builder.newComponent();
+    builder.renameDocument(builder.activeDocId, name);
+    navigate(`${location.pathname}${location.search}${location.hash}`, {
+      replace: true,
+      state: null,
+    });
+  }, [location, navigate]);
+
   const savedPublishingResults = publishingResults?.[activeDocId];
   const deployment = savedPublishingResults?.deployment
     && typeof savedPublishingResults.deployment.projectId === 'string'
@@ -1121,6 +1145,42 @@ export default function CustomBuilder() {
           onEditPageSettings={() => setPageSettingsOpen(true)}
 
         />
+        {manualFallback && (
+          <div
+            role="status"
+            className="flex flex-wrap items-start gap-3 border-b border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950"
+          >
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">{manualFallback.message}</p>
+              {manualFallback.prompt && (
+                <details className="mt-1">
+                  <summary className="cursor-pointer font-medium">Your original request</summary>
+                  <p className="mt-1 whitespace-pre-wrap">{manualFallback.prompt}</p>
+                </details>
+              )}
+              {manualFallback.referenceImage && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const objectUrl = URL.createObjectURL(manualFallback.referenceImage);
+                    window.open(objectUrl, '_blank', 'noopener,noreferrer');
+                    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+                  }}
+                  className="mt-2 inline-flex items-center gap-1 font-medium underline underline-offset-2"
+                >
+                  View the uploaded design reference
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setManualFallback(null)}
+              className="shrink-0 rounded px-2 py-1 font-medium hover:bg-amber-100"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
         {!isComponentMode && (deployment || deploymentAttemptError || deploymentStatusError) && (
           <div
             role={deploymentFailed || deploymentAttemptError ? 'alert' : 'status'}
@@ -1222,7 +1282,7 @@ export default function CustomBuilder() {
       )}
       <PageReviewPanel
         key={`${activeDbPageId || 'page'}-${pageReviewSession}`}
-        open={pageReviewOpen}
+        open={aiEnabled && pageReviewOpen}
         onClose={() => setPageReviewOpen(false)}
         page={{
           pageName: pageMeta?.name,
@@ -1233,7 +1293,7 @@ export default function CustomBuilder() {
       />
       <PageAssistantPanel
         key={`${activeDocId || 'page'}-${aiAssistantSession}`}
-        open={aiAssistantOpen}
+        open={aiEnabled && aiAssistantOpen}
         onClose={() => setAiAssistantOpen(false)}
         onReviewPage={() => {
           setAiAssistantOpen(false);
