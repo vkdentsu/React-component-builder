@@ -10,7 +10,23 @@ Completed as of now
 - Undo, Redo changes
 - Device preview Desktop / Tablet / Mobile
 - Export as .jsx file
+- Configure generated JSX data lists and detected layout settings from the builder inspector
 - Deploy generated React projects directly to Vercel
+
+When a saved JSX component is opened in the builder, repeated items declared as
+an array of primitive values or objects and rendered with `.map()` can be edited
+in the inspector, including adding and removing items. Primitive fields and
+nested object fields are available as controls. Layout controls are shown for
+static responsive `grid-cols-*` and `gap-*` classes and inline
+`gridTemplateColumns: repeat(...)` values. Other JSX remains available in the
+source editor and is not converted or rewritten automatically. If no repeated
+data list is detected, the inspector builds a props/data configuration from
+props detected in the JSX and passes their values to the preview and saved
+component. Each detected prop is shown as an individual control (text, number,
+toggle, or structured value). The available props are derived from the
+component code; users configure their values but cannot add or remove props in
+the inspector. Props used as an image element source or CSS background are
+identified as images and use the image URL, upload, and media-library controls.
 
 Save your Vercel access token under Dashboard > Settings. Then, in the Builder
 toolbar, choose **Deploy to Vercel**. The project files are uploaded directly

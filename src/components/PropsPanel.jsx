@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useState, useMemo } from 'react';
 import ImageUploadField from './ImageUploadField';
 import useBuilderStore from '../store/builderStore';
 import { authenticatedFetch } from '../utils/api';
@@ -14,6 +14,14 @@ import {
   ResponsiveLineHeightControl,
 } from './ResponsiveTypographyControls';
 import { ANIMATION_OPTIONS } from '../utils/componentAnimations';
+import {
+  addGeneratedJsxListItem,
+  inspectGeneratedJsx,
+  removeGeneratedJsxListItem,
+  replaceJsxRange,
+  setGeneratedJsxGap,
+  setGeneratedJsxGridColumns,
+} from '../utils/jsxConfigurator';
 
 /* ── Primitive UI controls ─────────────────────────────────────────── */
 const Section = ({ title, children }) => (
@@ -30,8 +38,8 @@ const Field = ({ label, children }) => (
   </div>
 );
 
-const Inp = ({ value, onChange, type = 'text', min, max, placeholder }) => (
-  <input type={type} value={value ?? ''} onChange={(e) => onChange(e.target.value)} min={min} max={max} placeholder={placeholder}
+const Inp = ({ value, onChange, type = 'text', min, max, placeholder, ariaLabel }) => (
+  <input type={type} aria-label={ariaLabel} value={value ?? ''} onChange={(e) => onChange(e.target.value)} min={min} max={max} placeholder={placeholder}
     className="w-full border border-gray-200 rounded-md px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-blue-300 bg-white" />
 );
 
@@ -1768,22 +1776,299 @@ function FooterProps({ el, update }) {
   );
 }
 
-function GeneratedJsxProps({ el, update }) {
+function ComponentPropsConfig({ componentProps, suggestions, onChange }) {
+  const savedProps = componentProps && typeof componentProps === 'object' && !Array.isArray(componentProps)
+    ? componentProps
+    : {};
+  const [structuredDrafts, setStructuredDrafts] = useState({});
+  const [structuredErrors, setStructuredErrors] = useState({});
+  const humanize = (value) => String(value)
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[-_.]/g, ' ')
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+  const configuredProps = Object.fromEntries(suggestions.map(({ name, value }) => [
+    name,
+    Object.hasOwn(savedProps, name) ? savedProps[name] : value ?? '',
+  ]));
+  const configuredPropsJson = JSON.stringify(configuredProps);
+  const savedPropsJson = JSON.stringify(savedProps);
+  useEffect(() => {
+    if (savedPropsJson !== configuredPropsJson) {
+      onChange(JSON.parse(configuredPropsJson));
+    }
+  }, [configuredPropsJson, onChange, savedPropsJson]);
+  const updateProp = (name, value) => onChange({ ...configuredProps, [name]: value });
+
+  const applyStructuredProp = (name) => {
+    try {
+      const parsed = JSON.parse(structuredDrafts[name] ?? JSON.stringify(savedProps[name]));
+      updateProp(name, parsed);
+      setStructuredErrors((current) => ({ ...current, [name]: '' }));
+      setStructuredDrafts((current) => {
+        const next = { ...current };
+        delete next[name];
+        return next;
+      });
+    } catch (parseError) {
+      setStructuredErrors((current) => ({
+        ...current,
+        [name]: parseError.message || 'Enter valid JSON.',
+      }));
+    }
+  };
+
   return (
-    <Section title="Editable JSX">
-      <Field label={`${el.componentName || 'Generated component'} source`}>
-        <textarea
-          value={el.jsx || ''}
-          onChange={(event) => update({ jsx: event.target.value })}
-          rows={18}
-          spellCheck={false}
-          className="w-full resize-y rounded-md border border-gray-200 bg-white px-2.5 py-2 font-mono text-[11px] leading-5 focus:outline-none focus:ring-2 focus:ring-blue-300"
-        />
-      </Field>
+    <Section title="Component props and data">
       <p className="text-[10px] leading-relaxed text-gray-400">
-        Edit the component JSX here. The canvas preview updates as you type; syntax errors appear in the preview.
+        Set values for props detected in this component&apos;s JSX. The available controls come from the component code.
+      </p>
+      {suggestions.map(({ name, type }) => {
+        const value = configuredProps[name];
+        const isImage = type === 'image';
+        const isBoolean = typeof value === 'boolean';
+        const isNumber = typeof value === 'number';
+        const isStructured = value !== null && typeof value === 'object';
+        const isLongText = typeof value === 'string' && value.length > 70;
+
+        return (
+          <div key={name} className="rounded-lg border border-gray-200 p-2.5">
+            <div className="mb-2">
+              <p className="text-[11px] font-semibold text-gray-700">{humanize(name)}</p>
+            </div>
+            {isImage ? (
+              <Field label="Image source">
+                <ImageUploadField
+                  value={typeof value === 'string' ? value : ''}
+                  onChange={(nextValue) => updateProp(name, nextValue)}
+                  placeholder="https://image.jpg"
+                />
+              </Field>
+            ) : isBoolean ? (
+              <label className="flex items-center justify-between text-xs text-gray-600">
+                <span>{value ? 'On' : 'Off'}</span>
+                <input
+                  type="checkbox"
+                  aria-label={humanize(name)}
+                  checked={value}
+                  onChange={(event) => updateProp(name, event.target.checked)}
+                  className="h-4 w-4 accent-blue-600"
+                />
+              </label>
+            ) : isStructured ? (
+              <>
+                <Field label="Structured value (JSON)">
+                  <textarea
+                    aria-label={`${humanize(name)} JSON`}
+                    value={structuredDrafts[name] ?? JSON.stringify(value, null, 2)}
+                    onChange={(event) => setStructuredDrafts((current) => ({
+                      ...current,
+                      [name]: event.target.value,
+                    }))}
+                    rows={4}
+                    spellCheck={false}
+                    className="w-full resize-y rounded-md border border-gray-200 bg-white px-2.5 py-2 font-mono text-[10px] leading-4 focus:outline-none focus:ring-2 focus:ring-blue-300"
+                  />
+                </Field>
+                {structuredErrors[name] && (
+                  <p role="alert" className="mt-1 text-[10px] text-red-600">{structuredErrors[name]}</p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => applyStructuredProp(name)}
+                  className="mt-2 w-full rounded-md border border-blue-200 bg-blue-50 px-2 py-1.5 text-[10px] font-medium text-blue-700 hover:bg-blue-100"
+                >
+                  Apply {humanize(name)}
+                </button>
+              </>
+            ) : isLongText ? (
+              <textarea
+                aria-label={humanize(name)}
+                value={value}
+                onChange={(event) => updateProp(name, event.target.value)}
+                rows={3}
+                className="w-full resize-y rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-blue-300"
+              />
+            ) : (
+              <Inp
+                ariaLabel={humanize(name)}
+                type={isNumber ? 'number' : 'text'}
+                value={value ?? ''}
+                onChange={(nextValue) => updateProp(
+                  name,
+                  isNumber ? (nextValue === '' ? 0 : Number(nextValue)) : nextValue,
+                )}
+              />
+            )}
+          </div>
+        );
+      })}
+      {suggestions.length === 0 && (
+        <p className="text-[10px] text-gray-400">
+          No configurable props were detected in this JSX. Add props in the component source to make them configurable here.
+        </p>
+      )}
+      <p className="text-[10px] leading-relaxed text-gray-400">
+        Editing a value updates the component preview. To change which props are available, edit the JSX source.
       </p>
     </Section>
+  );
+}
+
+function GeneratedJsxProps({ el, update }) {
+  const inspection = useMemo(
+    () => inspectGeneratedJsx(el.jsx || '', el.componentName || ''),
+    [el.jsx, el.componentName],
+  );
+  const layoutControls = useMemo(() => {
+    const uniqueLayouts = new Map();
+    inspection.lists.forEach((list) => {
+      list.layouts.forEach((layout) => {
+        const key = `${layout.start}:${layout.end}:${layout.token || layout.property}`;
+        if (!uniqueLayouts.has(key)) uniqueLayouts.set(key, layout);
+      });
+    });
+    return [...uniqueLayouts.values()];
+  }, [inspection]);
+  const updateSource = (jsx) => update({ jsx });
+  const humanize = (value) => String(value)
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[-_.]/g, ' ')
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+  const formatFieldValue = (value) => value == null ? '' : String(value);
+
+  return (
+    <>
+      {layoutControls.length > 0 && (
+        <Section title="Layout settings">
+          {layoutControls.map((layout) => (
+            <Field key={`${layout.start}-${layout.token || layout.property}`} label={layout.label}>
+              <Sel
+                value={String(layout.property === 'gap' ? layout.value : layout.columns)}
+                onChange={(value) => updateSource(
+                  layout.property === 'gap'
+                    ? setGeneratedJsxGap(el.jsx, layout, value)
+                    : setGeneratedJsxGridColumns(el.jsx, layout, value),
+                )}
+                options={(layout.property === 'gap' ? [0, 1, 2, 3, 4, 6, 8, 10, 12] : [1, 2, 3, 4, 5, 6])
+                  .map((option) => ({
+                    value: String(option),
+                    label: layout.property === 'gap'
+                      ? `${option} spacing unit${option === 1 ? '' : 's'}`
+                      : `${option} column${option === 1 ? '' : 's'}`,
+                  }))}
+              />
+            </Field>
+          ))}
+        </Section>
+      )}
+      {inspection.lists.map((list) => {
+        return (
+          <div key={`${list.name}-${list.arrayStart}`}>
+            <Section title={`${humanize(list.name)} (${list.items.length} items)`}>
+              <p className="text-[10px] leading-relaxed text-gray-400">
+                Edit the repeated data used by this part of the component.
+              </p>
+              {list.items.map((item, itemIndex) => (
+                <div key={`${item.start}-${itemIndex}`} className="rounded-lg border border-gray-200 p-2.5">
+                  <div className="mb-2 flex items-center justify-between">
+                    <p className="text-[11px] font-semibold text-gray-700">Item {itemIndex + 1}</p>
+                    <button
+                      type="button"
+                      disabled={list.items.length === 1}
+                      onClick={() => updateSource(removeGeneratedJsxListItem(el.jsx, list, itemIndex))}
+                      className="text-[10px] text-red-500 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                  {item.values.map((field) => {
+                    const isBoolean = typeof field.value === 'boolean';
+                    const isNumber = typeof field.value === 'number';
+                    const isLongText = typeof field.value === 'string' && field.value.length > 60;
+                    const saveValue = (value) => {
+                      const nextValue = isNumber
+                        ? (value === '' ? 0 : Number(value))
+                        : value;
+                      updateSource(replaceJsxRange(el.jsx, field.start, field.end, nextValue));
+                    };
+
+                    return (
+                      <Field key={field.key} label={humanize(field.key)}>
+                        {isBoolean ? (
+                          <label className="flex items-center gap-2 text-xs text-gray-600">
+                            <input
+                              type="checkbox"
+                              checked={field.value}
+                              onChange={(event) => saveValue(event.target.checked)}
+                              className="h-3.5 w-3.5 accent-blue-600"
+                            />
+                            {field.value ? 'Enabled' : 'Disabled'}
+                          </label>
+                        ) : isLongText ? (
+                          <textarea
+                            value={formatFieldValue(field.value)}
+                            onChange={(event) => saveValue(event.target.value)}
+                            rows={3}
+                            className="w-full resize-y rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-blue-300"
+                          />
+                        ) : (
+                          <Inp
+                            type={isNumber ? 'number' : 'text'}
+                            value={formatFieldValue(field.value)}
+                            onChange={saveValue}
+                          />
+                        )}
+                      </Field>
+                    );
+                  })}
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={() => updateSource(addGeneratedJsxListItem(el.jsx, list))}
+                className="w-full rounded-md border border-dashed border-blue-300 px-2 py-2 text-[11px] font-medium text-blue-600 hover:bg-blue-50"
+              >
+                + Add item
+              </button>
+            </Section>
+          </div>
+        );
+      })}
+
+      {inspection.error && (
+        <p role="status" className="mb-3 rounded-md bg-amber-50 p-2.5 text-[10px] leading-relaxed text-amber-800">
+          The JSX could not be inspected for editable items. You can still update it in the source editor below.
+        </p>
+      )}
+      {inspection.lists.length === 0 && (
+        <ComponentPropsConfig
+          key={el.id}
+          componentProps={el.componentProps}
+          suggestions={inspection.componentProps}
+          onChange={(componentProps) => update({ componentProps })}
+        />
+      )}
+
+      <Section title="Advanced JSX source">
+        <details>
+          <summary className="cursor-pointer text-[11px] font-medium text-gray-600">
+            {inspection.lists.length > 0 ? 'Show component source' : `${el.componentName || 'Generated component'} source`}
+          </summary>
+          <Field label="Component JSX">
+            <textarea
+              value={el.jsx || ''}
+              onChange={(event) => updateSource(event.target.value)}
+              rows={18}
+              spellCheck={false}
+              className="w-full resize-y rounded-md border border-gray-200 bg-white px-2.5 py-2 font-mono text-[11px] leading-5 focus:outline-none focus:ring-2 focus:ring-blue-300"
+            />
+          </Field>
+          <p className="mt-2 text-[10px] leading-relaxed text-gray-400">
+            The canvas preview updates as you type; syntax errors appear in the preview.
+          </p>
+        </details>
+      </Section>
+    </>
   );
 }
 

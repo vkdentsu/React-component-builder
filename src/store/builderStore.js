@@ -327,6 +327,9 @@ const defaultElementProps = {
     paddingTop: { desktop: 16, tablet: 14, mobile: 12 },
     paddingBottom: { desktop: 16, tablet: 14, mobile: 12 },
   },
+  'generated-jsx': {
+    componentProps: {},
+  },
 };
 
 // Element types that can hold nested rows
@@ -764,6 +767,7 @@ const useBuilderStore = create(
           const generatedElement = makeElement('generated-jsx');
           generatedElement.componentName = pageRecord.name || 'Generated Component';
           generatedElement.jsx = rawContent.jsx;
+          generatedElement.componentProps = rawContent.componentProps || {};
           row.cols[0].elements.push(generatedElement);
           rawRows = [row];
         } else {
