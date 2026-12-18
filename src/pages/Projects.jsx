@@ -16,7 +16,17 @@ import useBuilderStore, { createPageTemplateRows, PAGE_TEMPLATES } from '../stor
 import { authenticatedFetch } from '../utils/api';
 import { ensureUserTheme } from '../utils/ensureUserTheme';
 import { BUILT_IN_PRESET_THEMES, mergeThemes } from '../utils/themeDefaults';
-import { deployProjectToVercel } from '../utils/projectDeployment';
+import { deployProjectToVercel, getProjectDeploymentStatus } from '../utils/projectDeployment';
+
+const ACTIVE_DEPLOYMENT_STATES = new Set([
+  'QUEUED',
+  'INITIALIZING',
+  'BUILDING',
+  'ANALYZING',
+  'UPLOADING',
+  'DEPLOYING',
+  'FINALIZING',
+]);
 
 function slugify(value) {
   return value
@@ -36,6 +46,7 @@ export default function Projects({ embedded = false }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deploying, setDeploying] = useState(false);
+  const [deploymentStatusError, setDeploymentStatusError] = useState('');
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
@@ -54,6 +65,11 @@ export default function Projects({ embedded = false }) {
     [themes],
   );
   const deployment = project?.deploymentJson;
+  const deploymentState = String(deployment?.deploymentState || '').toUpperCase();
+  const deploymentFailed = ['ERROR', 'CANCELED', 'CANCELLED'].includes(deploymentState);
+  const deploymentInProgress = ACTIVE_DEPLOYMENT_STATES.has(deploymentState);
+  const deploymentNeedsRefresh = deploymentInProgress
+    || (deploymentFailed && deployment?.deploymentLogsChecked !== true);
 
   const showToast = (message) => {
     setToast(message);
@@ -107,6 +123,49 @@ export default function Projects({ embedded = false }) {
       })
       .catch((integrationError) => setError(integrationError.message));
   }, [projectId, refresh]);
+
+  useEffect(() => {
+    setDeploymentStatusError('');
+  }, [projectId]);
+
+  useEffect(() => {
+    if (!project?.id || !deployment?.deploymentId || !deploymentNeedsRefresh) return undefined;
+
+    let cancelled = false;
+    let timeoutId;
+    const checkStatus = async () => {
+      try {
+        const latestDeployment = await getProjectDeploymentStatus(project.id);
+        if (cancelled) return;
+        setDeploymentStatusError('');
+        setProject((current) => (
+          current?.id === project.id
+          && current.deploymentJson?.deploymentId === latestDeployment.deploymentId
+            ? { ...current, deploymentJson: latestDeployment }
+            : current
+        ));
+        if (
+          ACTIVE_DEPLOYMENT_STATES.has(String(latestDeployment.deploymentState || '').toUpperCase())
+          || (
+            ['ERROR', 'CANCELED', 'CANCELLED'].includes(String(latestDeployment.deploymentState || '').toUpperCase())
+            && latestDeployment.deploymentLogsChecked !== true
+          )
+        ) {
+          timeoutId = window.setTimeout(checkStatus, 5000);
+        }
+      } catch (statusError) {
+        if (cancelled) return;
+        setDeploymentStatusError(statusError.message || 'Could not check the deployment status.');
+        timeoutId = window.setTimeout(checkStatus, 10000);
+      }
+    };
+
+    timeoutId = window.setTimeout(checkStatus, 3000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+    };
+  }, [deployment?.deploymentId, deploymentNeedsRefresh, project?.id]);
 
   const handleCreateProject = async (event) => {
     event.preventDefault();
@@ -212,6 +271,7 @@ export default function Projects({ embedded = false }) {
       return;
     }
     setDeploying(true);
+    setDeploymentStatusError('');
     try {
       const result = await deployProjectToVercel(project.id, project.pages);
       setProject((current) => ({ ...current, deploymentJson: result }));
@@ -219,6 +279,17 @@ export default function Projects({ embedded = false }) {
         ? `Project deployment ready: ${result.deploymentUrl}`
         : 'Project deployment started. Check Vercel for its status.');
     } catch (deployError) {
+      setProject((current) => ({
+        ...current,
+        deploymentJson: {
+          ...(current?.deploymentJson || {}),
+          deploymentId: null,
+          deploymentUrl: null,
+          deploymentState: 'ERROR',
+          deploymentError: deployError.message || 'Could not deploy the project to Vercel.',
+          deploymentUpdatedAt: new Date().toISOString(),
+        },
+      }));
       showToast(deployError.message || 'Could not deploy the project.');
     } finally {
       setDeploying(false);
@@ -303,14 +374,68 @@ export default function Projects({ embedded = false }) {
                 <button
                   type="button"
                   onClick={handleDeploy}
-                  disabled={deploying || !project.pages?.length}
+                  disabled={deploying || deploymentInProgress || !project.pages?.length}
                   className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Rocket size={15} />
-                  {deploying ? 'Deploying project...' : 'Deploy project'}
+                  {deploying || deploymentInProgress
+                    ? 'Deployment in progress...'
+                    : deploymentFailed
+                      ? 'Retry deployment'
+                      : 'Deploy project'}
                 </button>
               </div>
             </div>
+
+            {deployment && (
+              <div
+                role={deploymentFailed ? 'alert' : 'status'}
+                className={`mb-5 rounded-xl border px-4 py-3 ${
+                  deploymentFailed
+                    ? 'border-rose-200 bg-rose-50 text-rose-900'
+                    : deploymentState === 'READY'
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                      : 'border-blue-200 bg-blue-50 text-blue-900'
+                }`}
+              >
+                <p className="text-sm font-semibold">
+                  {deploymentFailed
+                    ? 'Deployment failed'
+                    : deploymentState === 'READY'
+                      ? 'Deployment successful'
+                      : `Deployment ${deploymentInProgress ? 'in progress' : deploymentState.toLowerCase()}`}
+                  {deploymentState && ` · ${deploymentState}`}
+                </p>
+                {deploymentFailed && (
+                  <p className="mt-1 whitespace-pre-wrap break-words text-sm">
+                    {deployment.deploymentError || 'Vercel reported a deployment failure. Check the Vercel deployment logs for details.'}
+                  </p>
+                )}
+                {deploymentFailed && deployment.deploymentErrorCode && (
+                  <p className="mt-1 text-xs">Error code: {deployment.deploymentErrorCode}</p>
+                )}
+                {deploymentStatusError && (
+                  <p role="status" className="mt-1 text-xs">
+                    Could not refresh deployment status: {deploymentStatusError}
+                  </p>
+                )}
+                {deploymentFailed && (
+                  <p className="mt-2 text-xs">
+                    Review the reason above, fix the project if needed, then select <strong>Retry deployment</strong>.
+                  </p>
+                )}
+                {deploymentFailed && deployment.projectUrl && (
+                  <a
+                    className="mt-2 inline-flex items-center gap-1 text-xs font-semibold underline underline-offset-2"
+                    href={deployment.projectUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open Vercel dashboard <ExternalLink size={12} />
+                  </a>
+                )}
+              </div>
+            )}
 
             {!vercelConnected && (
               <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">

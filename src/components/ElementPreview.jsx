@@ -737,14 +737,65 @@ function CarouselPreview({ el, device }) {
   const activeSlide = slides[safeIndex] || slides[0];
   const carouselId = `carousel-${String(el.id || 'preview').replace(/[^a-zA-Z0-9_-]/g, '-')}`;
   const slideWidth = Math.max(1, Math.min(Number(el.slideWidth) || 30, 100));
+  const slideGap = Math.max(0, Math.min(Number(el.slideGap ?? 16) || 0, 64));
   const textAlign = ['left', 'center', 'right'].includes(el.textAlign) ? el.textAlign : 'left';
   const adjacentSlides = [-1, 0, 1].map((offset) => {
     const index = (safeIndex + offset + slides.length) % slides.length;
     return { slide: slides[index], index, offset };
   });
-  const slideGap = Math.min(3, Math.max(0, (100 - slideWidth * 3) / 4));
+  const scaleActiveSlide = el.activeScale !== false;
+  const activeScale = Math.max(1.02, Math.min(Number(el.activeScaleValue ?? (typeof el.activeScale === 'number' ? el.activeScale : 1.06)) || 1.06, 1.2));
+  const showArrows = el.showArrowsByDevice?.[device] ?? (el.showArrows !== false);
+  const showDots = el.showDotsByDevice?.[device] ?? (el.showDots !== false);
+  const getActiveSlideStyle = (isActive) => ({
+    transform: isActive && scaleActiveSlide ? `scale(${activeScale})` : 'scale(1)',
+    transition: `transform ${duration}s ease, box-shadow ${duration}s ease, outline-color ${duration}s ease`,
+    zIndex: isActive ? 1 : 0,
+    outline: isActive && el.activeBorder !== false ? `2px solid ${el.activeBorderColor || '#2563eb'}` : '2px solid transparent',
+    boxShadow: isActive && el.activeHighlight !== false ? '0 12px 30px rgba(37, 99, 235, 0.25)' : 'none',
+  });
+  const getOverlayPositionStyle = () => {
+    const position = ['top-left', 'top-center', 'top-right', 'center-left', 'center', 'center-right', 'bottom-left', 'bottom-center', 'bottom-right'].includes(el.textOverlayPosition)
+      ? el.textOverlayPosition
+      : 'bottom-left';
+    const [vertical, horizontal = 'center'] = position === 'center' ? ['center', 'center'] : position.split('-');
+    return {
+      justifyContent: vertical === 'top' ? 'flex-start' : vertical === 'bottom' ? 'flex-end' : 'center',
+      alignItems: horizontal === 'left' ? 'flex-start' : horizontal === 'right' ? 'flex-end' : 'center',
+      textAlign: horizontal === 'left' ? 'left' : horizontal === 'right' ? 'right' : 'center',
+    };
+  };
+  const imageAnimationStyle = getComponentAnimationStyle(el);
+  const imageHeight = device === 'mobile' ? 190 : 320;
+  const renderSlideContent = (slide, key, isActive, slideIndex) => {
+    if (el.textOverlay && slide.image) {
+      return (
+        <div key={key} className="relative h-full w-full overflow-hidden rounded-lg" style={{ height: imageHeight }}>
+          <img key={`${carouselId}-image-${slideIndex}`} draggable="false" src={slide.image} alt={slide.alt || ''} className="block h-full w-full object-cover" style={{ ...imageAnimationStyle, userSelect: 'none' }} />
+          <div className="absolute inset-0 flex flex-col bg-gradient-to-t from-black/75 via-black/10 to-transparent p-5 text-white" style={getOverlayPositionStyle()}>
+            {slide.title && <h3 className="m-0 text-lg font-semibold">{slide.title}</h3>}
+            {slide.text && <p className="mb-0 mt-1 text-sm leading-relaxed">{slide.text}</p>}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <>
+        {slide.image && (
+          <div className="h-full w-full overflow-hidden rounded-lg" style={{ height: imageHeight }}>
+            <img key={`${carouselId}-image-${slideIndex}`} draggable="false" src={slide.image} alt={slide.alt || ''} className="block h-full w-full object-cover" style={{ ...imageAnimationStyle, userSelect: 'none' }} />
+          </div>
+        )}
+        <div key={key} className="px-5 py-4" style={{ ...(isActive ? getComponentAnimationStyle(el) : {}), textAlign }}>
+          {slide.title && <h3 className="m-0 text-lg font-semibold text-gray-900">{slide.title}</h3>}
+          {slide.text && <p className="mb-0 mt-1 text-sm leading-relaxed text-gray-600">{slide.text}</p>}
+        </div>
+      </>
+    );
+  };
   const transitionStyle = el.transition === 'fade'
-    ? { animation: `cbCarouselFade ${duration}s ease both`, width: `${slideWidth}%`, margin: '0 auto' }
+    ? { animation: `cbCarouselFade ${duration}s ease both`, width: `${slideWidth}%`, margin: '0 auto', ...getActiveSlideStyle(true) }
     : {};
 
   return (
@@ -766,30 +817,22 @@ function CarouselPreview({ el, device }) {
       onDragStart={(event) => event.preventDefault()}
     >
       {el.transition === 'fade' ? (
-        <article id={`${carouselId}-slide-${safeIndex + 1}`} key={safeIndex} className="cb-carousel-motion w-full" style={transitionStyle}>
-          {activeSlide.image && <img draggable="false" src={activeSlide.image} alt={activeSlide.alt || ''} className="w-full object-cover" style={{ height: device === 'mobile' ? 190 : 320, userSelect: 'none' }} />}
-          <div key={`${carouselId}-content-${safeIndex}`} className="px-5 py-4" style={{ ...getComponentAnimationStyle(el), textAlign }}>
-            {activeSlide.title && <h3 className="m-0 text-lg font-semibold text-gray-900">{activeSlide.title}</h3>}
-            {activeSlide.text && <p className="mb-0 mt-1 text-sm leading-relaxed text-gray-600">{activeSlide.text}</p>}
-          </div>
+        <article id={`${carouselId}-slide-${safeIndex + 1}`} key={safeIndex} className="cb-carousel-motion w-full rounded-lg" style={transitionStyle}>
+          {renderSlideContent(activeSlide, `${carouselId}-content-${safeIndex}`, true, safeIndex)}
         </article>
       ) : (
         <div
-          className="cb-carousel-motion flex w-full items-start justify-center"
-          style={{ gap: `${slideGap}%`, transition: `transform ${duration}s ease` }}
+          className="cb-carousel-motion flex w-full items-center justify-center py-10"
+          style={{ gap: `${slideGap}px`, transition: `transform ${duration}s ease` }}
         >
           {adjacentSlides.map(({ slide, index, offset }) => (
-            <article id={`${carouselId}-slide-${offset + 2}-${index + 1}`} key={`${offset}-${index}-${slide.image || ''}`} className="shrink-0" style={{ flex: `0 0 ${slideWidth}%` }}>
-              {slide.image && <img draggable="false" src={slide.image} alt={slide.alt || ''} className="w-full object-cover" style={{ height: device === 'mobile' ? 190 : 320, userSelect: 'none' }} />}
-              <div key={offset === 0 ? `${carouselId}-content-${safeIndex}` : undefined} className="px-5 py-4" style={{ ...(offset === 0 ? getComponentAnimationStyle(el) : {}), textAlign }}>
-                {slide.title && <h3 className="m-0 text-lg font-semibold text-gray-900">{slide.title}</h3>}
-                {slide.text && <p className="mb-0 mt-1 text-sm leading-relaxed text-gray-600">{slide.text}</p>}
-              </div>
+            <article id={`${carouselId}-slide-${offset + 2}-${index + 1}`} key={offset} className="shrink-0 rounded-lg" style={{ flex: `0 0 ${slideWidth}%`, ...getActiveSlideStyle(offset === 0) }}>
+              {renderSlideContent(slide, offset === 0 ? `${carouselId}-content-${safeIndex}` : undefined, offset === 0, index)}
             </article>
           ))}
         </div>
       )}
-      {slides.length > 1 && el.showArrows !== false && (
+      {slides.length > 1 && showArrows && (
         <>
           <button type="button" aria-label="Previous slide" onClick={(event) => { event.stopPropagation(); goTo(activeIndex - 1); }} className="absolute left-3 top-1/3 grid h-9 w-9 place-items-center rounded-full bg-black/50 text-white hover:bg-black/70">
             <ChevronLeft size={18} />
@@ -799,7 +842,7 @@ function CarouselPreview({ el, device }) {
           </button>
         </>
       )}
-      {slides.length > 1 && el.showDots !== false && (
+      {slides.length > 1 && showDots && (
         <div className="flex justify-center gap-2 pb-3" role="group" aria-label="Choose carousel slide">
           {slides.map((_, index) => (
             <button key={index} type="button" aria-label={`Go to slide ${index + 1}`} aria-current={index === activeIndex} onClick={(event) => { event.stopPropagation(); goTo(index); }} className={`h-2.5 w-2.5 rounded-full ${index === activeIndex ? 'bg-blue-600' : 'bg-gray-300 hover:bg-gray-400'}`} />
@@ -1006,6 +1049,7 @@ export default function ElementPreview({ el, device, publishedPages, draftPages,
 
     case 'carousel':
       return <CarouselPreview el={el} device={device} />;
+
 
     case 'card': {
   const titleTypography = getResponsiveTypographyStyles(
