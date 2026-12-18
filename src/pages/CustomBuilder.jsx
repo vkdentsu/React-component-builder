@@ -31,6 +31,7 @@ import ThemeModal from '../components/ThemeModal';
 import ElementPreview from '../components/ElementPreview';
 import PageReviewPanel from '../components/PageReviewPanel';
 import PageAssistantPanel from '../components/PageAssistantPanel';
+import PageVersionHistoryModal from '../components/PageVersionHistoryModal';
 import { loadGoogleFont } from "../utils/loadGoogleFont";
 import { authenticatedFetch } from '../utils/api';
 import { ensureUserTheme } from '../utils/ensureUserTheme';
@@ -107,6 +108,7 @@ export default function CustomBuilder() {
   const [pageReviewSession, setPageReviewSession] = useState(0);
   const [aiAssistantOpen, setAiAssistantOpen] = useState(() => Boolean(location.state?.aiCreationPrompt));
   const [aiAssistantSession, setAiAssistantSession] = useState(0);
+  const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
   const [pageSettingsOpen, setPageSettingsOpen] = useState(false);
   const [activeDrag, setActiveDrag] = useState(null);
   // Saving & Toast states
@@ -1119,7 +1121,8 @@ export default function CustomBuilder() {
           onOpenPublishedUrl={!isComponentMode ? handleOpenPublishedUrl : undefined}
           isPublishingPage={!isComponentMode && isPublishingPage}
           onEditPageSettings={() => setPageSettingsOpen(true)}
-
+          onVersionHistory={() => setVersionHistoryOpen(true)}
+          versionHistoryDisabled={!activeDbPageId || isComponentMode}
         />
         {!isComponentMode && (deployment || deploymentAttemptError || deploymentStatusError) && (
           <div
@@ -1318,6 +1321,18 @@ export default function CustomBuilder() {
           </section>
         </div>
       )}
+      <PageVersionHistoryModal
+        open={versionHistoryOpen}
+        pageId={activeDbPageId}
+        pageName={pageMeta?.name}
+        currentVersion={pageMeta?.version}
+        theme={activeTheme}
+        onClose={() => setVersionHistoryOpen(false)}
+        onRestored={async (restoredPage) => {
+          await loadPageFromDb(restoredPage);
+          showToast(`Restored version ${restoredPage.version} as the current page.`);
+        }}
+      />
 
       {/* Floating Toast Notification */}
       {toast && (

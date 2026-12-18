@@ -852,6 +852,7 @@ const useBuilderStore = create(
             projectSlug: pageRecord.project?.slug || null,
             themeId: assignedThemeId || finalTheme.id || '',
             status: pageRecord.status || 'DRAFT',
+            version: pageRecord.version || 1,
           },
           documents: [pageDoc],
           activeDocId: pageDoc.id,

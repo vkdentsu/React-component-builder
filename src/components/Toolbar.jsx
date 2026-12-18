@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Monitor, Tablet, Smartphone, Trash2, Code2, Undo2, Redo2, Eye, Upload, FileJson, ArrowLeft, Save, Globe, ExternalLink, ChevronDown, Pencil, Check, X, RefreshCw } from 'lucide-react';
+import { Monitor, Tablet, Smartphone, Trash2, Code2, Undo2, Redo2, Eye, Upload, FileJson, ArrowLeft, Save, Globe, ExternalLink, ChevronDown, Pencil, Check, X, RefreshCw, History} from 'lucide-react';
 import useBuilderStore from '../store/builderStore';
 import DocumentSwitcher from './DocumentSwitcher';
 
@@ -33,6 +33,8 @@ export default function Toolbar({
   showExportJsx = false,
   showDeviceSwitcher = false,
   guestMode = false,
+  onVersionHistory,
+  versionHistoryDisabled = false,
 }) {
   const navigate = useNavigate();
   const { device, setDevice, clearAll, undo, redo, documents, activeDocId, renameDocument } = useBuilderStore();
@@ -402,6 +404,28 @@ export default function Toolbar({
             </span>
           </button>
         )}
+        {onVersionHistory && (
+          <button
+            type="button"
+            onClick={onVersionHistory}
+            disabled={versionHistoryDisabled}
+            title={versionHistoryDisabled ? 'Save this page before viewing its history' : 'View saved page revisions'}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-50 rounded-lg border border-slate-200 transition-colors duration-150"
+          >
+            <History size={13} />
+            <span className="hidden sm:inline">History</span>
+          </button>
+        )}
+
+        {/* Export JSX */}
+        <button
+          onClick={onExport}
+          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors duration-150 shadow-xs"
+        >
+          <Code2 size={13} />
+          <span className="hidden md:inline">Export JSX</span>
+          <span className="md:hidden">JSX</span>
+        </button>
       </div>
     </header>
   );

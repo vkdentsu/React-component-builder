@@ -6,6 +6,22 @@ function getApiErrorMessage(error, fallbackMessage) {
     return fallbackMessage;
 }
 
+function addResponseDetails(error, response, data) {
+    error.status = response.status;
+    if (typeof data?.error?.code === "string") {
+        error.code = data.error.code;
+    }
+    return error;
+}
+
+export function shouldFallbackToManual(error) {
+    return error?.code === "AI_DISABLED"
+        || error?.status === 408
+        || error?.status === 429
+        || (typeof error?.status !== "number")
+        || error.status >= 500;
+}
+
 async function fileToBase64(file) {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -47,6 +63,10 @@ async function authenticatedAiFetch(path, options) {
 
     const response = await fetch(path, { ...options, headers });
     if (response.status === 401) {
+        const errorBody = await response.clone().json().catch(() => null);
+        if (errorBody?.error?.code !== "UNAUTHORIZED") {
+            return response;
+        }
         clearAuthSession();
         window.dispatchEvent(new Event("auth:unauthorized"));
     }
@@ -87,10 +107,11 @@ export async function convertDesignToJSX(
     const data = await response.json();
 
     if (!response.ok) {
-        const error = new Error(getApiErrorMessage(data?.error, "AI generation failed."));
-
-        error.status = response.status;
-        throw error;
+        throw addResponseDetails(
+            new Error(getApiErrorMessage(data?.error, "AI generation failed.")),
+            response,
+            data,
+        );
     }
 
     if (!data?.code) {
@@ -112,10 +133,11 @@ export async function generateBuilderFromPrompt(prompt) {
     const data = await response.json();
 
     if (!response.ok) {
-        const error = new Error(getApiErrorMessage(data?.error, "AI generation failed."));
-
-        error.status = response.status;
-        throw error;
+        throw addResponseDetails(
+            new Error(getApiErrorMessage(data?.error, "AI generation failed.")),
+            response,
+            data,
+        );
     }
 
     if (
@@ -147,9 +169,11 @@ async function requestPageAssistant(page, context = {}) {
     const data = await response.json();
 
     if (!response.ok) {
-        const error = new Error(getApiErrorMessage(data?.error, "Could not review this page."));
-        error.status = response.status;
-        throw error;
+        throw addResponseDetails(
+            new Error(getApiErrorMessage(data?.error, "Could not review this page.")),
+            response,
+            data,
+        );
     }
 
     if (!Array.isArray(data?.data?.findings)) {
@@ -208,13 +232,14 @@ export async function generateBuilderFromDesign(pageName, desktopFile, mobileFil
     const data = await response.json();
 
     if (!response.ok) {
-        const error = new Error(getApiErrorMessage(
-            data?.error,
-            "Could not create an editable page from this design.",
-        ));
-
-        error.status = response.status;
-        throw error;
+        throw addResponseDetails(
+            new Error(getApiErrorMessage(
+                data?.error,
+                "Could not create an editable page from this design.",
+            )),
+            response,
+            data,
+        );
     }
 
     if (
@@ -259,9 +284,11 @@ export async function generateAiThemes({
     const data = await response.json();
 
     if (!response.ok) {
-        const error = new Error(getApiErrorMessage(data?.error, "AI theme generation failed."));
-        error.status = response.status;
-        throw error;
+        throw addResponseDetails(
+            new Error(getApiErrorMessage(data?.error, "AI theme generation failed.")),
+            response,
+            data,
+        );
     }
 
     if (!Array.isArray(data?.data?.variations) || data.data.variations.length === 0) {
