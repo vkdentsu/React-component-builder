@@ -14,9 +14,9 @@ import { useLocation, useNavigate } from "react-router-dom";
 import BrandLogo from "../components/BrandLogo";
 import PreviewModal from "../components/PreviewModal";
 import { authenticatedFetch } from "../utils/api";
-import { ensureUserTheme } from "../utils/ensureUserTheme";
 import { generateBuilderFromPrompt } from "../utils/aiService";
 import { generateJSX } from "../utils/codeGen";
+import { makeElement, makeRow } from "../store/builderStore";
 
 const MAX_PROMPT_LENGTH = 4000;
 
@@ -28,8 +28,9 @@ export default function GenerateWithAI() {
   const [generatedDocument, setGeneratedDocument] = useState(null);
   const [error, setError] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
-  const [isSavingPage, setIsSavingPage] = useState(false);
+  const [isSavingJsx, setIsSavingJsx] = useState(false);
   const [isSavingComponent, setIsSavingComponent] = useState(false);
+  const [savedJsxComponentId, setSavedJsxComponentId] = useState(null);
   const [copied, setCopied] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
@@ -61,6 +62,7 @@ export default function GenerateWithAI() {
     setGeneratedDocument(null);
     setError("");
     setCopied(false);
+    setSavedJsxComponentId(null);
     setPreviewOpen(false);
     setSaveMessage("");
     setSaveError("");
@@ -112,48 +114,57 @@ export default function GenerateWithAI() {
   };
 
   const handleSaveAsJsx = async () => {
-    if (!generatedDocument || isSavingPage) return;
+    if (!generatedDocument || isSavingJsx) return;
 
-    setIsSavingPage(true);
+    setIsSavingJsx(true);
     setSaveMessage("");
     setSaveError("");
     try {
-      const theme = await ensureUserTheme();
-      const pageName = generatedDocument.name.trim();
-      const slug = pageName.toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "") || "generated-page";
-      const response = await authenticatedFetch("/api/pages", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: pageName,
-          slug,
-          themeId: theme.id,
-          contentJson: {
-            type: "generated-jsx",
-            jsx: jsxContent,
-            rows: generatedDocument.rows,
-            globalFont: generatedDocument.globalFont || "'Inter', sans-serif",
-            customFonts: Array.isArray(generatedDocument.customFonts)
-              ? generatedDocument.customFonts
-              : [],
-          },
-          status: "DRAFT",
-        }),
-      });
+      const baseName = safeComponentName;
+      const componentName = `${baseName}JSX`;
+      const row = makeRow(1);
+      const generatedElement = makeElement("generated-jsx");
+      generatedElement.componentName = baseName;
+      generatedElement.jsx = jsxContent;
+      row.cols[0].elements.push(generatedElement);
+
+      const response = await authenticatedFetch(
+        savedJsxComponentId
+          ? `/api/components/${savedJsxComponentId}`
+          : "/api/components",
+        {
+          method: savedJsxComponentId ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: componentName,
+            contentJson: {
+              type: "generated-jsx",
+              jsx: jsxContent,
+              baseName,
+              rows: [row],
+              globalFont: generatedDocument.globalFont || "'Inter', sans-serif",
+              customFonts: Array.isArray(generatedDocument.customFonts)
+                ? generatedDocument.customFonts
+                : [],
+              device: generatedDocument.device || "desktop",
+            },
+          }),
+        },
+      );
       const result = await response.json();
       if (!response.ok) {
-        throw new Error(result.error?.message || "Failed to save the generated JSX.");
+        throw new Error(result.error?.message || "Failed to save the JSX component.");
       }
       if (!result.data?.id) {
-        throw new Error("The API saved the page but did not return its ID.");
+        throw new Error("The API saved the component but did not return its ID.");
       }
-      setSaveMessage("Generated JSX saved as a page.");
-    } catch (savePageError) {
-      setSaveError(savePageError.message || "Failed to save the generated JSX.");
+      setSavedJsxComponentId(result.data.id);
+      setSaveMessage("Generated JSX saved to your component library.");
+      window.dispatchEvent(new Event("components:saved"));
+    } catch (saveJsxError) {
+      setSaveError(saveJsxError.message || "Failed to save the JSX component.");
     } finally {
-      setIsSavingPage(false);
+      setIsSavingJsx(false);
     }
   };
 
@@ -264,7 +275,7 @@ export default function GenerateWithAI() {
               <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
                 <p className="font-semibold text-emerald-900">{generatedDocument.name} is ready</p>
                 <p className="mt-1 text-sm text-emerald-800">
-                  Preview, export the JSX, or save this design to your pages or component library.
+                  Preview, export the JSX, or save this design to your component library.
                 </p>
                 <div className="mt-4 flex flex-wrap gap-2">
                   <button
@@ -292,10 +303,10 @@ export default function GenerateWithAI() {
                   <button
                     type="button"
                     onClick={handleSaveAsJsx}
-                    disabled={isSavingPage}
+                    disabled={isSavingJsx}
                     className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60"
                   >
-                    <Save size={16} /> {isSavingPage ? "Saving page…" : "Save as JSX"}
+                    <Save size={16} /> {isSavingJsx ? "Saving component…" : savedJsxComponentId ? "Update JSX component" : "Save as JSX"}
                   </button>
                   <button
                     type="button"

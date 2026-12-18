@@ -73,9 +73,9 @@ export function createGeneratedJsxPreviewDocument(pageName, generatedJSX, compon
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <style>
         * { box-sizing: border-box; }
-        html, body { margin: 0; padding: 0; width: 100%; min-height: 100%; }
+        html, body { margin: 0; padding: 0; width: 100%; }
         body { background: #ffffff; font-family: Arial, Helvetica, sans-serif; }
-        #root { width: 100%; min-height: 100vh; }
+        #root { width: 100%; }
     </style>
 </head>
 <body>
@@ -100,6 +100,29 @@ export function createGeneratedJsxPreviewDocument(pageName, generatedJSX, compon
             container.append(title, message);
             root.appendChild(container);
         }
+
+        const previewRoot = document.getElementById("root");
+        const reportPreviewHeight = () => {
+            const height = Math.ceil(Math.max(
+                previewRoot.scrollHeight,
+                previewRoot.offsetHeight,
+                previewRoot.getBoundingClientRect().height
+            ));
+            window.parent.postMessage({
+                type: "generated-jsx-preview-resize",
+                height
+            }, "*");
+        };
+        new ResizeObserver(reportPreviewHeight).observe(previewRoot);
+        new MutationObserver(reportPreviewHeight).observe(previewRoot, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            characterData: true
+        });
+        previewRoot.addEventListener("load", reportPreviewHeight, true);
+        window.addEventListener("load", reportPreviewHeight);
+        requestAnimationFrame(() => requestAnimationFrame(reportPreviewHeight));
     </script>
 </body>
 </html>`;

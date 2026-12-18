@@ -1,6 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 import { buildDesignToJsxPrompt } from "./prompts/designToJsx.js";
 import requireAuthenticatedUser from "./requireAuthenticatedUser.js";
+import { isGeminiQuotaError } from "./aiError.js";
 
 export default async function handler(req, res) {
     
@@ -108,10 +109,11 @@ export default async function handler(req, res) {
             error?.message || "Unknown error"
         );
 
-        const status = Number(error?.status) || 500;
+        const quotaError = isGeminiQuotaError(error);
+        const status = quotaError ? 429 : Number(error?.status) || 500;
 
         return res.status(status).json({
-            error: status === 429
+            error: quotaError
                 ? "Gemini quota reached. Please try again later."
                 : "Gemini generation failed. Check the backend logs.",
         });
