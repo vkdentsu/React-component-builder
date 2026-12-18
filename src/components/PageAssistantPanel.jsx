@@ -18,7 +18,7 @@ import './PageAssistantPanel.scss';
 
 const createMessageId = (role) => `${role}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-export default function PageAssistantPanel({ open, onClose, onReviewPage, page }) {
+export default function PageAssistantPanel({ open, onClose, onReviewPage, onChangesApplied, page }) {
   const [messages, setMessages] = useState(() => [{
     id: 'welcome',
     role: 'assistant',
@@ -51,6 +51,7 @@ export default function PageAssistantPanel({ open, onClose, onReviewPage, page }
         id: `${message.id}:${index}`,
         finding,
         change: finding.change,
+        prompt: message.sourcePrompt,
       }] : [])
   );
   const selectedPatches = changeOptions
@@ -111,6 +112,7 @@ export default function PageAssistantPanel({ open, onClose, onReviewPage, page }
         id: createMessageId('assistant'),
         role: 'assistant',
         content: response.message,
+        sourcePrompt: trimmedPrompt,
         findings: response.findings,
       }]);
     } catch (requestError) {
@@ -136,6 +138,8 @@ export default function PageAssistantPanel({ open, onClose, onReviewPage, page }
     try {
       const patches = selectedPatches.map(({ change }) => change);
       const count = useBuilderStore.getState().applyElementPatches(patches);
+      const appliedPrompts = [...new Set(selectedPatches.map(({ prompt }) => prompt).filter(Boolean))];
+      if (count > 0) onChangesApplied?.(appliedPrompts.join('\n\n').slice(0, 4000));
       setAppliedChanges((current) => new Set([...current, ...selectedPatches.map(({ id }) => id)]));
       setSelectedChanges(new Set());
       setShowConfirmation(false);
