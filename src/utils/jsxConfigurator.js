@@ -352,11 +352,12 @@ const getArrayDeclaration = (declarator) => {
 
 export function inspectGeneratedJsx(source, componentName = '') {
   if (typeof source !== 'string' || !source.trim()) {
-    return { lists: [], componentProps: [], error: null };
+    return { lists: [], images: [], componentProps: [], error: null };
   }
 
   const declarations = new Map();
   const mappedLists = [];
+  const images = [];
   let componentProps = [];
 
   try {
@@ -401,6 +402,25 @@ export function inspectGeneratedJsx(source, componentName = '') {
               layouts: elementPath ? findLayoutConfigs(elementPath) : [],
             });
           },
+          JSXAttribute(path) {
+            if (path.node.name.name !== 'src') return;
+
+            const staticValue = getStaticAttributeValue(path.node);
+            if (staticValue?.node.start == null || staticValue.node.end == null) return;
+
+            const imageElement = path.findParent((parent) => (
+              parent.isJSXElement()
+              && parent.node.openingElement.name.type === 'JSXIdentifier'
+              && parent.node.openingElement.name.name === 'img'
+            ));
+            if (!imageElement) return;
+
+            images.push({
+              start: staticValue.node.start,
+              end: staticValue.node.end,
+              value: staticValue.text,
+            });
+          },
         },
       })],
     });
@@ -425,9 +445,9 @@ export function inspectGeneratedJsx(source, componentName = '') {
         };
       });
 
-    return { lists, componentProps, error: null };
+    return { lists, images, componentProps, error: null };
   } catch (error) {
-    return { lists: [], componentProps: [], error: error.message || 'Could not inspect this JSX.' };
+    return { lists: [], images: [], componentProps: [], error: error.message || 'Could not inspect this JSX.' };
   }
 }
 

@@ -95,8 +95,7 @@ function Processing() {
                 if (
                     error?.status === 429 ||
                     error?.name === "RateLimitError" ||
-                    message.includes("429") ||
-                    message.includes("quota exceeded")
+                    /429|resource[_\s-]?exhausted|\bquota\b|rate[\s_-]?limit/i.test(message)
                 ) {
 
                     const match =
@@ -112,7 +111,7 @@ function Processing() {
                         );
                     }
 
-                    setError("Gemini API quota has been reached. Please wait before trying again.");
+                    setError("Gemini quota reached. Please try again later.");
 
                     return;
                 }

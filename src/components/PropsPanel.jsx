@@ -1935,9 +1935,25 @@ function GeneratedJsxProps({ el, update }) {
     .replace(/[-_.]/g, ' ')
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
   const formatFieldValue = (value) => value == null ? '' : String(value);
+  const isImageField = (key) => {
+    const normalizedKey = String(key).replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
+    return /(?:^|[._-])(?:image|img|photo|picture|avatar|thumbnail|logo|cover|src)(?:[._-]?(?:url|source))?$/i.test(`_${normalizedKey}`);
+  };
 
   return (
     <>
+      {inspection.images.length > 0 && (
+        <Section title="Images">
+          {inspection.images.map((image, index) => (
+            <Field key={`${image.start}-${index}`} label={`Image ${index + 1}`}>
+              <ImageUploadField
+                value={image.value}
+                onChange={(value) => updateSource(replaceJsxRange(el.jsx, image.start, image.end, value))}
+              />
+            </Field>
+          ))}
+        </Section>
+      )}
       {layoutControls.length > 0 && (
         <Section title="Layout settings">
           {layoutControls.map((layout) => (
@@ -1994,7 +2010,9 @@ function GeneratedJsxProps({ el, update }) {
 
                     return (
                       <Field key={field.key} label={humanize(field.key)}>
-                        {isBoolean ? (
+                        {isImageField(field.key) ? (
+                          <ImageUploadField value={formatFieldValue(field.value)} onChange={saveValue} />
+                        ) : isBoolean ? (
                           <label className="flex items-center gap-2 text-xs text-gray-600">
                             <input
                               type="checkbox"
