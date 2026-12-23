@@ -19,6 +19,7 @@ import ThemesPage from "./pages/ThemesPage";
 import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
 import PublishedPage from "./pages/PublishedPage";
+import { AiConfigProvider } from "./context/AiConfigContext";
 import { clearAuthSession, hasUnexpiredAuthToken } from "./utils/auth";
 
 function RequireAuth({ children }) {
@@ -53,8 +54,9 @@ function AuthRedirector() {
 
 function App() {
   return (
-    <BrowserRouter>
-      <AuthRedirector />
+    <AiConfigProvider>
+      <BrowserRouter>
+        <AuthRedirector />
       <Routes>
         <Route path="/" element={<Home />} />
         <Route
@@ -108,7 +110,8 @@ function App() {
         <Route path="/:projectSlug/:pageSlug" element={<RequireAuth><PublishedPage /></RequireAuth>} />
         <Route path="/:slug" element={<RequireAuth><PublishedPage /></RequireAuth>} />
       </Routes>
-    </BrowserRouter>
+      </BrowserRouter>
+    </AiConfigProvider>
   );
 }
 

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, Check, CheckCircle2, LoaderCircle, Sparkles, X } from 'lucide-react';
 import { analyzeBuilderPage } from '../utils/aiService';
+import { validateAiPatches } from '../utils/aiValidation';
+import { useAiConfig } from '../context/AiConfigContext';
+import AiStatusBanner, { AiStatusBadge } from './AiStatusBanner';
 import useBuilderStore from '../store/builderStore';
 import './PageReviewPanel.scss';
 
@@ -19,6 +22,9 @@ const CATEGORY_LABELS = {
 };
 
 export default function PageReviewPanel({ open, onClose, page }) {
+  const { getFeatureStatus } = useAiConfig();
+  const reviewStatus = getFeatureStatus('pageReview');
+  const isAiAvailable = reviewStatus.status === 'enabled' || reviewStatus.status === 'loading';
   const [findings, setFindings] = useState(null);
   const [error, setError] = useState('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -93,6 +99,11 @@ export default function PageReviewPanel({ open, onClose, page }) {
 
   const applySelectedChanges = () => {
     try {
+      const patchValidation = validateAiPatches(selectedChanges);
+      if (!patchValidation.valid) {
+        setApplyError(`Validation failed before applying changes: ${patchValidation.errors.join(' ')}`);
+        return;
+      }
       const count = useBuilderStore.getState().applyElementPatches(selectedChanges);
       setAppliedFindings((current) => new Set([...current, ...selectedFindings]));
       setSelectedFindings(new Set());
@@ -121,7 +132,10 @@ export default function PageReviewPanel({ open, onClose, page }) {
               <Sparkles size={18} />
             </span>
             <div>
-              <h2 id="page-review-title" className="font-semibold text-slate-900">AI page review</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 id="page-review-title" className="font-semibold text-slate-900">AI page review</h2>
+                <AiStatusBadge status={reviewStatus.status} compact />
+              </div>
               <p className="mt-1 text-sm text-slate-500">{page.pageName || 'Current page'}</p>
             </div>
           </div>
@@ -137,6 +151,15 @@ export default function PageReviewPanel({ open, onClose, page }) {
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          {!isAiAvailable && (
+            <AiStatusBanner
+              status={reviewStatus.status}
+              message={`${reviewStatus.reason} You can still preview breakpoints and edit properties manually.`}
+              alternativeLabel="Close & Review Manually"
+              onAlternativeClick={beginClose}
+              className="mb-4"
+            />
+          )}
           {!findings && !isAnalyzing && !error && (
             <div className="rounded-xl border border-violet-100 bg-violet-50/70 p-4">
               <h3 className="text-sm font-semibold text-slate-900">Review this page for improvements</h3>
@@ -147,10 +170,11 @@ export default function PageReviewPanel({ open, onClose, page }) {
               <button
                 type="button"
                 onClick={runReview}
-                className="mt-4 inline-flex items-center gap-2 rounded-lg bg-violet-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-800"
+                disabled={!isAiAvailable}
+                className="mt-4 inline-flex items-center gap-2 rounded-lg bg-violet-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-300"
               >
                 <Sparkles size={15} />
-                Analyze page
+                {isAiAvailable ? 'Analyze page' : 'AI Review Unavailable'}
               </button>
               <p className="mt-3 text-xs leading-5 text-slate-500">
                 To create the review, this page's structure, visible text, and theme settings are sent to Gemini.

@@ -13,12 +13,18 @@ import {
   X,
 } from 'lucide-react';
 import { sendBuilderPagePrompt } from '../utils/aiService';
+import { validateAiPatches } from '../utils/aiValidation';
+import { useAiConfig } from '../context/AiConfigContext';
+import AiStatusBanner, { AiStatusBadge } from './AiStatusBanner';
 import useBuilderStore from '../store/builderStore';
 import './PageAssistantPanel.scss';
 
 const createMessageId = (role) => `${role}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 export default function PageAssistantPanel({ open, onClose, onReviewPage, onChangesApplied, page }) {
+  const { getFeatureStatus } = useAiConfig();
+  const assistantStatus = getFeatureStatus('pageAssistant');
+  const isAiAvailable = assistantStatus.status === 'enabled' || assistantStatus.status === 'loading';
   const [messages, setMessages] = useState(() => [{
     id: 'welcome',
     role: 'assistant',
@@ -137,6 +143,11 @@ export default function PageAssistantPanel({ open, onClose, onReviewPage, onChan
   const applyApprovedChanges = () => {
     try {
       const patches = selectedPatches.map(({ change }) => change);
+      const patchValidation = validateAiPatches(patches);
+      if (!patchValidation.valid) {
+        setApplyError(`Validation failed before applying edits: ${patchValidation.errors.join(' ')}`);
+        return;
+      }
       const count = useBuilderStore.getState().applyElementPatches(patches);
       const appliedPrompts = [...new Set(selectedPatches.map(({ prompt }) => prompt).filter(Boolean))];
       if (count > 0) onChangesApplied?.(appliedPrompts.join('\n\n').slice(0, 4000));
@@ -167,7 +178,10 @@ export default function PageAssistantPanel({ open, onClose, onReviewPage, onChan
               <MessageSquareText size={18} />
             </span>
             <div>
-              <h2 id="page-assistant-title" className="font-semibold text-slate-900">AI page assistant</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 id="page-assistant-title" className="font-semibold text-slate-900">AI page assistant</h2>
+                <AiStatusBadge status={assistantStatus.status} compact />
+              </div>
               <p className="mt-1 text-sm text-slate-500">{page.pageName || 'Current page'}</p>
             </div>
           </div>
@@ -185,6 +199,14 @@ export default function PageAssistantPanel({ open, onClose, onReviewPage, onChan
         </header>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+          {!isAiAvailable && (
+            <AiStatusBanner
+              status={assistantStatus.status}
+              message={`${assistantStatus.reason} Your page is safe — edit properties directly in the right-hand Properties panel.`}
+              alternativeLabel="Close & Edit Manually"
+              onAlternativeClick={() => beginClose()}
+            />
+          )}
           {messages.map((message) => (
             <article key={message.id} className={message.role === 'user' ? 'ml-8' : 'mr-5'}>
               <div className={`rounded-2xl px-4 py-3 text-sm leading-6 ${
@@ -342,11 +364,11 @@ export default function PageAssistantPanel({ open, onClose, onReviewPage, onChan
             </p>
             <button
               type="submit"
-              disabled={!prompt.trim() || isSending}
+              disabled={!prompt.trim() || isSending || !isAiAvailable}
               className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-violet-700 px-3 py-2 text-sm font-semibold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-300"
             >
               {isSending ? <LoaderCircle size={15} className="animate-spin" /> : <Send size={15} />}
-              Send
+              {!isAiAvailable ? 'Unavailable' : 'Send'}
             </button>
           </div>
         </form>

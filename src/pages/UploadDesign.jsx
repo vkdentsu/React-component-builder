@@ -1,14 +1,21 @@
 import { useState } from "react";
 import UploadBox from "../components/UploadBox";
 import BrandLogo from "../components/BrandLogo";
-import { useNavigate } from "react-router-dom";
+import AiStatusBanner, { AiStatusBadge } from "../components/AiStatusBanner";
+import { useAiConfig } from "../context/AiConfigContext";
+import { useLocation, useNavigate } from "react-router-dom";
 
 function UploadDesign() {
-    const [desktopFile, setDesktopFile] = useState(null);
-    const [mobileFile, setMobileFile] = useState(null);
-    const [pageName, setPageName] = useState("");
-    const [isStarting, setIsStarting] = useState(false);
+    const location = useLocation();
     const navigate = useNavigate();
+    const { getFeatureStatus } = useAiConfig();
+    const designStatus = getFeatureStatus("designToCode");
+    const isAiAvailable = designStatus.status === "enabled" || designStatus.status === "loading";
+
+    const [desktopFile, setDesktopFile] = useState(location.state?.desktopFile || null);
+    const [mobileFile, setMobileFile] = useState(location.state?.mobileFile || null);
+    const [pageName, setPageName] = useState(location.state?.pageName || "");
+    const [isStarting, setIsStarting] = useState(false);
 
 const handleContinue = () => {
 
@@ -70,13 +77,26 @@ const handleContinue = () => {
                     style={{
                         width: "100%",
                         display: "flex",
+                        flexDirection: "column",
                         alignItems: "center",
                         justifyContent: "center",
-                        marginBottom: "48px",
+                        gap: "16px",
+                        marginBottom: "36px",
                     }}
                 >
                     <BrandLogo />
+                    <AiStatusBadge status={designStatus.status} />
                 </div>
+                {!isAiAvailable && (
+                    <div style={{ width: "100%", maxWidth: "760px", marginBottom: "28px" }}>
+                        <AiStatusBanner
+                            status={designStatus.status}
+                            message={designStatus.reason}
+                            alternativeLabel="Open Manual Builder"
+                            onAlternativeClick={() => navigate("/custom-builder")}
+                        />
+                    </div>
+                )}
                 <div
                     style={{
                         maxWidth: "450px",
@@ -132,23 +152,40 @@ const handleContinue = () => {
                     }}
                 >
                     <button
-                        disabled={!desktopFile || !pageName.trim()}
+                        disabled={!desktopFile || !pageName.trim() || !isAiAvailable}
                         onClick={handleContinue}
                         style={{
                             ...buttonStyle,
                             height: "58px",
                             background:
-                                desktopFile && pageName.trim()
+                                desktopFile && pageName.trim() && isAiAvailable
                                 ? "#2563eb"
                                 : "#9ca3af",
                             cursor:
-                                desktopFile && pageName.trim()
+                                desktopFile && pageName.trim() && isAiAvailable
                                 ? "pointer"
                                 : "not-allowed",
                         }}
                     >
-                        Continue
+                        {isAiAvailable ? "Continue" : "AI Unavailable"}
                     </button>
+                    <div style={{ marginTop: "16px" }}>
+                        <button
+                            type="button"
+                            onClick={() => navigate("/custom-builder")}
+                            style={{
+                                background: "transparent",
+                                border: "none",
+                                color: "#2563eb",
+                                fontSize: "14px",
+                                fontWeight: "500",
+                                textDecoration: "underline",
+                                cursor: "pointer",
+                            }}
+                        >
+                            Prefer to build manually? Open Component Builder
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

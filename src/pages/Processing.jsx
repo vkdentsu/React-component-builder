@@ -116,7 +116,10 @@ function Processing() {
                     return;
                 }
 
-                setError("AI generation failed. Please check the browser console for details.");
+                setError(
+                    error?.message
+                    || "AI generation failed. Your uploaded design has been preserved — try again or continue in the manual builder.",
+                );
             }
         }
 
@@ -210,23 +213,40 @@ function Processing() {
                         </p>
                     )}
 
-                    <button
-                        onClick={() =>
-                            navigate("/upload")
-                        }
-                        style={{
-                            marginTop: "20px",
-                            padding: "12px 24px",
-                            border: "none",
-                            borderRadius: "8px",
-                            background: "#2563eb",
-                            color: "#fff",
-                            fontSize: "16px",
-                            cursor: "pointer",
-                        }}
-                    >
-                        Back to Upload
-                    </button>
+                    <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", justifyContent: "center", marginTop: "20px" }}>
+                        <button
+                            onClick={() =>
+                                navigate("/upload", {
+                                    state: { pageName, desktopFile, mobileFile },
+                                })
+                            }
+                            style={{
+                                padding: "12px 24px",
+                                border: "none",
+                                borderRadius: "8px",
+                                background: "#2563eb",
+                                color: "#fff",
+                                fontSize: "15px",
+                                cursor: "pointer",
+                            }}
+                        >
+                            Back to Upload (Keep Files)
+                        </button>
+                        <button
+                            onClick={() => navigate("/custom-builder")}
+                            style={{
+                                padding: "12px 24px",
+                                border: "1px solid #cbd5e1",
+                                borderRadius: "8px",
+                                background: "#fff",
+                                color: "#0f172a",
+                                fontSize: "15px",
+                                cursor: "pointer",
+                            }}
+                        >
+                            Open Manual Builder
+                        </button>
+                    </div>
                 </>
 
             )}

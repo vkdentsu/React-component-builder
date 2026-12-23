@@ -40,6 +40,7 @@ import MediaAssets from "../components/MediaAssets";
 import Projects from "./Projects";
 import SavedComponentPreviewModal from "../components/SavedComponentPreviewModal";
 import SavedPagePreviewModal from "../components/SavedPagePreviewModal";
+import AiControlsSettings from "../components/AiControlsSettings";
 import { generateJSX } from "../utils/codeGen";
 
 const isDesignConvertedPage = (page) => page.contentJson?.type === 'generated-jsx';
@@ -1627,9 +1628,11 @@ export default function Dashboard({ initialTab = 'dashboard' }) {
                             <div>
                                 <h1 className="text-2xl font-bold text-slate-800">Settings</h1>
                                 <p className="text-xs text-slate-500 mt-0.5">
-                                    Global application parameters, database connection, and API status.
+                                    Global application parameters, AI controls and cost limits, database connection, and API status.
                                 </p>
                             </div>
+
+                            <AiControlsSettings />
 
                             <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 space-y-5">
                                 <div>

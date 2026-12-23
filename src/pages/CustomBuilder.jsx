@@ -32,6 +32,7 @@ import ElementPreview from '../components/ElementPreview';
 import PageReviewPanel from '../components/PageReviewPanel';
 import PageAssistantPanel from '../components/PageAssistantPanel';
 import PageVersionHistoryModal from '../components/PageVersionHistoryModal';
+import { useAiConfig } from '../context/AiConfigContext';
 import { loadGoogleFont } from "../utils/loadGoogleFont";
 import { authenticatedFetch } from '../utils/api';
 import { ensureUserTheme } from '../utils/ensureUserTheme';
@@ -181,6 +182,9 @@ export default function CustomBuilder() {
   const loadedPageIdRef = useRef(null);
   const activeDocument = documents.find((document) => document.id === activeDocId);
   const canSaveAsComponent = isComponentMode || activeDocument?.source === 'ai';
+  const { getFeatureStatus } = useAiConfig();
+  const assistantAiStatus = getFeatureStatus('pageAssistant');
+  const isAssistantAiAvailable = assistantAiStatus.status === 'enabled' || assistantAiStatus.status === 'loading';
   const canUseAiAssistant = !isGuestMode
     && !isComponentMode
     && (Boolean(activeDbPageId) || activeDocument?.source === 'ai');
@@ -1215,12 +1219,22 @@ export default function CustomBuilder() {
           onClick={openAiAssistant}
           aria-label="Ask AI about this page"
           aria-expanded={aiAssistantOpen}
-          className={`fixed bottom-6 right-6 z-[60] inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-violet-600 via-indigo-600 to-fuchsia-600 px-5 py-3.5 text-sm font-semibold text-white shadow-xl shadow-violet-900/20 transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-2xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-violet-300 ${
+          className={`fixed bottom-6 right-6 z-[60] inline-flex items-center gap-2 rounded-full px-5 py-3.5 text-sm font-semibold text-white shadow-xl transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-2xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-violet-300 ${
+            isAssistantAiAvailable
+              ? 'bg-gradient-to-r from-violet-600 via-indigo-600 to-fuchsia-600 shadow-violet-900/20'
+              : 'bg-slate-600 shadow-slate-900/20'
+          } ${
             aiAssistantOpen ? 'pointer-events-none translate-y-2 scale-90 opacity-0' : 'translate-y-0 scale-100 opacity-100'
           }`}
         >
           <Sparkles size={18} />
-          Ask AI
+          {assistantAiStatus.status === 'disabled'
+            ? 'AI Disabled'
+            : assistantAiStatus.status === 'limit_reached'
+              ? 'AI Limit Reached'
+              : assistantAiStatus.status === 'unavailable'
+                ? 'AI Unavailable'
+                : 'Ask AI'}
         </button>
       )}
       <PageReviewPanel
