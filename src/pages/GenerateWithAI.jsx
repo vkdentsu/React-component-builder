@@ -1,11 +1,13 @@
 import { useState } from "react";
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Check,
   Copy,
   Download,
   Eye,
+  LayoutTemplate,
   LoaderCircle,
   Save,
   Sparkles,
@@ -13,19 +15,33 @@ import {
 import { useLocation, useNavigate } from "react-router-dom";
 import BrandLogo from "../components/BrandLogo";
 import PreviewModal from "../components/PreviewModal";
+import AiStatusBanner, { AiStatusBadge } from "../components/AiStatusBanner";
+import { useAiConfig } from "../context/AiConfigContext";
 import { authenticatedFetch } from "../utils/api";
 import { generateBuilderFromPrompt } from "../utils/aiService";
+import { validateAiJsx, validateAiLayout } from "../utils/aiValidation";
 import { generateJSX } from "../utils/codeGen";
-import { makeElement, makeRow } from "../store/builderStore";
+import {
+  createPageTemplateRows,
+  makeElement,
+  makeRow,
+  PAGE_TEMPLATES,
+} from "../store/builderStore";
 
 const MAX_PROMPT_LENGTH = 4000;
 
 export default function GenerateWithAI() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { getFeatureStatus } = useAiConfig();
+  const pageGenStatus = getFeatureStatus("pageGeneration");
+  const isAiAvailable = pageGenStatus.status === "enabled" || pageGenStatus.status === "loading";
+
+  const [workflowMode, setWorkflowMode] = useState("ai"); // 'ai' | 'manual'
   const [prompt, setPrompt] = useState("");
   const [submittedPrompt, setSubmittedPrompt] = useState("");
   const [generatedDocument, setGeneratedDocument] = useState(null);
+  const [validationWarnings, setValidationWarnings] = useState([]);
   const [error, setError] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
   const [isSavingJsx, setIsSavingJsx] = useState(false);
@@ -57,29 +73,60 @@ export default function GenerateWithAI() {
     if (location.state?.builderImportError) {
       navigate("/generate-ai", { replace: true, state: null });
     }
-    setSubmittedPrompt(trimmedPrompt);
-    setPrompt("");
-    setGeneratedDocument(null);
     setError("");
-    setCopied(false);
-    setSavedJsxComponentId(null);
-    setPreviewOpen(false);
     setSaveMessage("");
     setSaveError("");
     setIsGenerating(true);
 
     try {
       const document = await generateBuilderFromPrompt(trimmedPrompt);
+      const layoutCheck = validateAiLayout(document);
+      if (!layoutCheck.valid) {
+        throw new Error(`AI layout failed validation: ${layoutCheck.errors.join(" ")}`);
+      }
+      setSubmittedPrompt(trimmedPrompt);
+      setPrompt("");
       setGeneratedDocument(document);
+      setValidationWarnings([
+        ...(Array.isArray(document._validationWarnings) ? document._validationWarnings : []),
+        ...layoutCheck.warnings,
+      ]);
+      setCopied(false);
+      setSavedJsxComponentId(null);
+      setPreviewOpen(false);
     } catch (generationError) {
-      setError(generationError.message || "Gemini could not generate this page. Please try again.");
+      // Preserve both the user's prompt and any previously generated document
+      setError(
+        generationError.message
+        || "Gemini could not generate this page. Your prompt has been preserved — try again or switch to a template.",
+      );
     } finally {
       setIsGenerating(false);
     }
   };
 
+  const openTemplateInBuilder = (template) => {
+    const rows = createPageTemplateRows(template.id);
+    navigate("/custom-builder", {
+      state: {
+        generatedBuilderDocument: {
+          name: template.name,
+          rows,
+          globalFont: "'Inter', sans-serif",
+          customFonts: [],
+          device: "desktop",
+        },
+      },
+    });
+  };
+
   const openInBuilder = () => {
     if (!generatedDocument) return;
+    const layoutCheck = validateAiLayout(generatedDocument);
+    if (!layoutCheck.valid) {
+      setSaveError(`Cannot open in builder: ${layoutCheck.errors.join(" ")}`);
+      return;
+    }
     navigate("/custom-builder", {
       state: {
         generatedBuilderDocument: generatedDocument,
@@ -115,6 +162,16 @@ export default function GenerateWithAI() {
 
   const handleSaveAsJsx = async () => {
     if (!generatedDocument || isSavingJsx) return;
+
+    const jsxCheck = validateAiJsx(jsxContent);
+    if (!jsxCheck.valid) {
+      setSaveError(`JSX validation failed before saving: ${jsxCheck.errors.join(" ")}`);
+      return;
+    }
+
+    if (savedJsxComponentId && !window.confirm("This will overwrite your previously saved JSX component. Continue?")) {
+      return;
+    }
 
     setIsSavingJsx(true);
     setSaveMessage("");
@@ -171,6 +228,12 @@ export default function GenerateWithAI() {
   const handleSaveAsComponent = async () => {
     if (!generatedDocument || isSavingComponent) return;
 
+    const layoutCheck = validateAiLayout(generatedDocument);
+    if (!layoutCheck.valid) {
+      setSaveError(`Component validation failed before saving: ${layoutCheck.errors.join(" ")}`);
+      return;
+    }
+
     setIsSavingComponent(true);
     setSaveMessage("");
     setSaveError("");
@@ -222,15 +285,96 @@ export default function GenerateWithAI() {
         </header>
 
         <section className="mx-auto w-full max-w-3xl">
-          <div className="mb-8 text-center">
+          <div className="mb-6 text-center">
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-100 text-blue-700">
-              <Sparkles size={24} />
+              {workflowMode === "ai" ? <Sparkles size={24} /> : <LayoutTemplate size={24} />}
             </div>
-            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Generate with AI</h1>
+            <div className="mb-2 flex justify-center">
+              <AiStatusBadge status={pageGenStatus.status} />
+            </div>
+            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+              {workflowMode === "ai" ? "Generate with AI" : "Start from a Template"}
+            </h1>
             <p className="mx-auto mt-3 max-w-xl text-slate-600">
-              Describe the page you want. Gemini will build it with editable Component Builder elements.
+              {workflowMode === "ai"
+                ? "Describe the page you want. Gemini will build it with editable Component Builder elements."
+                : "Choose a ready-made template or open the manual Component Builder — no AI required."}
             </p>
           </div>
+
+          {/* Workflow mode switch: AI vs Non-AI */}
+          <div className="mb-5 flex justify-center">
+            <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-xs">
+              <button
+                type="button"
+                onClick={() => setWorkflowMode("ai")}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+                  workflowMode === "ai"
+                    ? "bg-blue-600 text-white shadow-xs"
+                    : "text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                <Sparkles size={14} /> AI-Assisted
+              </button>
+              <button
+                type="button"
+                onClick={() => setWorkflowMode("manual")}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+                  workflowMode === "manual"
+                    ? "bg-slate-900 text-white shadow-xs"
+                    : "text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                <LayoutTemplate size={14} /> Templates & Manual
+              </button>
+            </div>
+          </div>
+
+          {workflowMode === "ai" && !isAiAvailable && (
+            <AiStatusBanner
+              status={pageGenStatus.status}
+              message={pageGenStatus.reason}
+              alternativeLabel="Switch to Templates & Manual"
+              onAlternativeClick={() => setWorkflowMode("manual")}
+              className="mb-5"
+            />
+          )}
+
+          {workflowMode === "manual" ? (
+            <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {PAGE_TEMPLATES.map((template) => (
+                  <div
+                    key={template.id}
+                    className="flex flex-col justify-between rounded-xl border border-slate-200 p-4 transition hover:border-blue-300 hover:shadow-xs"
+                  >
+                    <div>
+                      <h2 className="text-sm font-semibold text-slate-900">{template.name}</h2>
+                      <p className="mt-1 text-xs leading-5 text-slate-500">{template.description}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openTemplateInBuilder(template)}
+                      className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
+                    >
+                      Use Template <ArrowRight size={13} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                <p className="text-xs text-slate-500">Prefer a blank canvas? Start building manually.</p>
+                <button
+                  type="button"
+                  onClick={() => navigate("/custom-builder")}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Open Blank Builder <ArrowRight size={13} />
+                </button>
+              </div>
+            </div>
+          ) : (
+          <>
 
           <div
             aria-live="polite"
@@ -260,10 +404,30 @@ export default function GenerateWithAI() {
               </div>
             )}
 
+            {validationWarnings.length > 0 && (
+              <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+                <p className="flex items-center gap-1.5 font-semibold">
+                  <AlertTriangle size={14} /> Validation notices
+                </p>
+                <ul className="mt-1 list-disc pl-5 space-y-0.5">
+                  {validationWarnings.map((warning, idx) => (
+                    <li key={idx}>{warning}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             {error && (
-              <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
-                {error}
-              </p>
+              <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                <p>{error}</p>
+                <button
+                  type="button"
+                  onClick={() => setWorkflowMode("manual")}
+                  className="mt-2 text-xs font-semibold text-red-800 underline underline-offset-2 hover:text-red-950"
+                >
+                  Continue with a template or manual builder (your prompt stays saved)
+                </button>
+              </div>
             )}
             {location.state?.builderImportError && (
               <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -354,14 +518,16 @@ export default function GenerateWithAI() {
               </div>
               <button
                 type="submit"
-                disabled={!prompt.trim() || isGenerating}
+                disabled={!prompt.trim() || isGenerating || !isAiAvailable}
                 className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
               >
                 {isGenerating ? <LoaderCircle size={16} className="animate-spin" /> : <Sparkles size={16} />}
-                {isGenerating ? "Generating…" : "Generate page"}
+                {isGenerating ? "Generating…" : !isAiAvailable ? "AI Unavailable" : "Generate page"}
               </button>
             </div>
           </form>
+          </>
+          )}
 
           <p className="mt-4 text-center text-sm text-slate-500">
             Have a design screenshot instead?{" "}

@@ -1,4 +1,7 @@
 import { clearAuthSession, getAuthToken, hasUnexpiredAuthToken } from "./auth";
+import { validateAiJsx, validateAiLayout, validateAiTheme } from "./aiValidation";
+
+const AI_REQUEST_TIMEOUT_MS = 60_000;
 
 function getApiErrorMessage(error, fallbackMessage) {
     if (typeof error === "string" && error.trim()) return error;
@@ -11,11 +14,28 @@ function addResponseDetails(error, response, data) {
     if (typeof data?.error?.code === "string") {
         error.code = data.error.code;
     }
+    if (typeof data?.error?.status === "string") {
+        error.aiStatus = data.error.status;
+    }
+    if (typeof data?.error?.nonAiAlternative === "string") {
+        error.nonAiAlternative = data.error.nonAiAlternative;
+    }
+    if (
+        data?.error?.code === "AI_DISABLED"
+        || data?.error?.code === "AI_FEATURE_DISABLED"
+        || data?.error?.code === "AI_LIMIT_REACHED"
+        || data?.error?.code === "AI_UNAVAILABLE"
+    ) {
+        window.dispatchEvent(new Event("ai:config-updated"));
+    }
     return error;
 }
 
 export function shouldFallbackToManual(error) {
     return error?.code === "AI_DISABLED"
+        || error?.code === "AI_FEATURE_DISABLED"
+        || error?.code === "AI_LIMIT_REACHED"
+        || error?.code === "AI_UNAVAILABLE"
         || error?.status === 408
         || error?.status === 429
         || (typeof error?.status !== "number")
@@ -61,7 +81,26 @@ async function authenticatedAiFetch(path, options) {
     const headers = new Headers(options.headers);
     headers.set("Authorization", `Bearer ${token}`);
 
-    const response = await fetch(path, { ...options, headers });
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), AI_REQUEST_TIMEOUT_MS);
+
+    let response;
+    try {
+        response = await fetch(path, { ...options, headers, signal: controller.signal });
+    } catch (fetchError) {
+        if (fetchError?.name === "AbortError") {
+            const timeoutError = new Error("AI request timed out. Your work has been preserved — please retry or continue manually.");
+            timeoutError.status = 408;
+            timeoutError.code = "AI_UNAVAILABLE";
+            throw timeoutError;
+        }
+        const networkError = new Error("Could not reach the AI service. Your work has been preserved — please retry or continue manually.");
+        networkError.code = "AI_UNAVAILABLE";
+        throw networkError;
+    } finally {
+        window.clearTimeout(timeoutId);
+    }
+
     if (response.status === 401) {
         const errorBody = await response.clone().json().catch(() => null);
         if (errorBody?.error?.code !== "UNAUTHORIZED") {
@@ -118,6 +157,14 @@ export async function convertDesignToJSX(
         throw new Error("Backend returned empty JSX code.");
     }
 
+    const jsxValidation = validateAiJsx(data.code);
+    if (!jsxValidation.valid) {
+        const invalidError = new Error(`Generated JSX failed safety validation: ${jsxValidation.errors.join(" ")}`);
+        invalidError.code = "AI_OUTPUT_INVALID";
+        throw invalidError;
+    }
+
+    window.dispatchEvent(new Event("ai:config-updated"));
     return data.code;
 }
 
@@ -140,15 +187,19 @@ export async function generateBuilderFromPrompt(prompt) {
         );
     }
 
-    if (
-        !data?.data?.name ||
-        !Array.isArray(data.data.rows) ||
-        data.data.rows.length === 0
-    ) {
-        throw new Error("Gemini returned an invalid builder layout.");
+    const layoutValidation = validateAiLayout(data?.data);
+    if (!layoutValidation.valid) {
+        throw new Error(`Gemini returned an invalid builder layout: ${layoutValidation.errors.join(" ")}`);
     }
 
-    return data.data;
+    window.dispatchEvent(new Event("ai:config-updated"));
+    return {
+        ...data.data,
+        _validationWarnings: [
+            ...(Array.isArray(data?.validation?.warnings) ? data.validation.warnings : []),
+            ...layoutValidation.warnings,
+        ],
+    };
 }
 
 async function requestPageAssistant(page, context = {}) {
@@ -180,6 +231,7 @@ async function requestPageAssistant(page, context = {}) {
         throw new Error("Gemini returned invalid page-review results.");
     }
 
+    window.dispatchEvent(new Event("ai:config-updated"));
     return data.data;
 }
 
@@ -242,15 +294,19 @@ export async function generateBuilderFromDesign(pageName, desktopFile, mobileFil
         );
     }
 
-    if (
-        !data?.data?.name ||
-        !Array.isArray(data.data.rows) ||
-        data.data.rows.length === 0
-    ) {
-        throw new Error("Gemini returned an invalid builder layout.");
+    const designLayoutValidation = validateAiLayout(data?.data);
+    if (!designLayoutValidation.valid) {
+        throw new Error(`Gemini returned an invalid builder layout: ${designLayoutValidation.errors.join(" ")}`);
     }
 
-    return data.data;
+    window.dispatchEvent(new Event("ai:config-updated"));
+    return {
+        ...data.data,
+        _validationWarnings: [
+            ...(Array.isArray(data?.validation?.warnings) ? data.validation.warnings : []),
+            ...designLayoutValidation.warnings,
+        ],
+    };
 }
 
 export async function generateAiThemes({
@@ -295,5 +351,15 @@ export async function generateAiThemes({
         throw new Error("Gemini returned no theme variations.");
     }
 
-    return data.data;
+    const validVariations = data.data.variations.filter((variation) => validateAiTheme(variation).valid);
+    if (validVariations.length === 0) {
+        throw new Error("Generated themes failed validation. Please try again or create a theme manually.");
+    }
+
+    window.dispatchEvent(new Event("ai:config-updated"));
+    return {
+        ...data.data,
+        variations: validVariations,
+        _validationWarnings: Array.isArray(data?.validation?.warnings) ? data.validation.warnings : [],
+    };
 }

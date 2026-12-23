@@ -17,6 +17,9 @@ import {
 } from 'lucide-react';
 import useBuilderStore from '../store/builderStore';
 import { generateAiThemes } from '../utils/aiService';
+import { validateAiTheme } from '../utils/aiValidation';
+import { useAiConfig } from '../context/AiConfigContext';
+import AiStatusBanner, { AiStatusBadge } from './AiStatusBanner';
 import { authenticatedFetch } from '../utils/api';
 import { loadGoogleFont } from '../utils/loadGoogleFont';
 import { normalizeThemeConfig } from '../utils/themeDefaults';
@@ -217,6 +220,9 @@ export default function AiThemeGeneratorModal({
   onCustomizeTheme,
 }) {
   const { createTheme, availableThemes, selectTheme } = useBuilderStore();
+  const { getFeatureStatus } = useAiConfig();
+  const themeStatus = getFeatureStatus('themeGeneration');
+  const isAiAvailable = themeStatus.status === 'enabled' || themeStatus.status === 'loading';
 
   const [prompt, setPrompt] = useState('');
   const [style, setStyle] = useState('auto');
@@ -327,6 +333,21 @@ export default function AiThemeGeneratorModal({
 
   const handleSaveAndApply = async () => {
     if (!selectedVariation) return;
+
+    const validation = validateAiTheme(selectedVariation);
+    if (!validation.valid) {
+      setError(`Theme failed validation before saving: ${validation.errors.join(' ')}`);
+      return;
+    }
+
+    if (applyProjectId) {
+      const targetProject = projects.find((p) => p.id === applyProjectId);
+      const confirmed = window.confirm(
+        `Applying "${selectedVariation.name}" will update all existing pages in project "${targetProject?.name || 'selected project'}". Continue?`,
+      );
+      if (!confirmed) return;
+    }
+
     setSaving(true);
     setError('');
     setSuccessMessage('');
@@ -402,7 +423,10 @@ export default function AiThemeGeneratorModal({
               <Sparkles size={18} />
             </div>
             <div>
-              <h2 className="text-sm font-bold tracking-tight">AI Theme Generator</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-bold tracking-tight">AI Theme Generator</h2>
+                <AiStatusBadge status={themeStatus.status} compact />
+              </div>
               <p className="text-[11px] text-slate-300">
                 Generate complete design systems from prompts, website purpose, or reference screenshots.
               </p>
@@ -569,11 +593,11 @@ export default function AiThemeGeneratorModal({
 
             <button
               type="submit"
-              disabled={generating}
-              className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:from-blue-700 hover:to-indigo-700 disabled:opacity-60"
+              disabled={generating || !isAiAvailable}
+              className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:from-blue-700 hover:to-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {generating ? <Loader2 size={15} className="animate-spin" /> : <Wand2 size={15} />}
-              {generating ? 'Generating Themes...' : 'Generate Theme Variations'}
+              {generating ? 'Generating Themes...' : !isAiAvailable ? 'AI Unavailable' : 'Generate Theme Variations'}
             </button>
           </form>
 
@@ -616,6 +640,15 @@ export default function AiThemeGeneratorModal({
 
             {/* Content Area */}
             <div className="min-h-0 flex-1 overflow-y-auto p-5">
+              {!isAiAvailable && (
+                <AiStatusBanner
+                  status={themeStatus.status}
+                  message={`${themeStatus.reason} You can switch to manual theme creation or use built-in preset themes.`}
+                  alternativeLabel="Close & Create Manually"
+                  onAlternativeClick={onClose}
+                  className="mb-4"
+                />
+              )}
               {error && (
                 <div role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
                   {error}

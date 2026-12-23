@@ -10,12 +10,16 @@ import {
 import useBuilderStore from "../store/builderStore";
 import ThemeModal from "../components/ThemeModal";
 import AiThemeGeneratorModal from "../components/AiThemeGeneratorModal";
+import { AiStatusBadge } from "../components/AiStatusBanner";
+import { useAiConfig } from "../context/AiConfigContext";
 import { BUILT_IN_PRESET_THEMES, PRESET_SLUGS, mergeThemes } from "../utils/themeDefaults";
 
 export default function ConfigurationAndThemes({ themes = [], onRefresh }) {
   const {
     deleteTheme,
   } = useBuilderStore();
+  const { getFeatureStatus } = useAiConfig();
+  const themeAiStatus = getFeatureStatus("themeGeneration");
 
   const [editingThemeId, setEditingThemeId] = useState(null);
   const [aiModalOpen, setAiModalOpen] = useState(false);
@@ -87,6 +91,9 @@ export default function ConfigurationAndThemes({ themes = [], onRefresh }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          {themeAiStatus.status !== "enabled" && themeAiStatus.status !== "loading" && (
+            <AiStatusBadge status={themeAiStatus.status} />
+          )}
           <button
             type="button"
             onClick={() => setAiModalOpen(true)}
