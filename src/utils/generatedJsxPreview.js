@@ -80,6 +80,7 @@ export function createGeneratedJsxPreviewDocument(pageName, generatedJSX, compon
 </head>
 <body>
     <div id="root"></div>
+    <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
     <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
     <script>
