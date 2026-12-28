@@ -27,7 +27,8 @@ export function buildDesignToJsxPrompt(pageName) {
                 3. Do NOT provide explanations.
                 4. Do NOT put anything before or after the JSX.
                 5. Recreate the main content design as accurately as possible.
-                6. Analyze carefully:
+                6. Preserve the visible content, element count, order, and layout from the image(s). Do not add headings, banners, controls, or sections that are not shown.
+                7. Analyze carefully:
                 - page structure
                 - layout
                 - spacing
@@ -48,14 +49,14 @@ export function buildDesignToJsxPrompt(pageName) {
                 - widths
                 - heights
 
-                7. If a desktop and mobile design are provided, use both designs to determine responsive behavior.
-                8. The component must be responsive.
-                9. Use standard React JSX.
-                10. Use inline styles or CSS classes.
-                11. Do not use external UI libraries.
-                12. Do not use Tailwind unless absolutely necessary.
-                13. The component must be directly usable in a React application.
-                14. Component name must be exactly: ${pageName}
+                8. Build the layout with responsive CSS grid or flexbox where appropriate; do not stack items that appear side by side in the desktop design.
+                9. Include all styling in the returned component using inline style objects or a component-local <style> element. Do not rely on external stylesheets, CSS modules, Tailwind/utility classes, or class names without matching CSS rules.
+                10. Do not import external components, styles, icons, or packages; the preview environment only provides React and removes other imports.
+                11. If a desktop and mobile design are provided, use both designs to determine responsive behavior.
+                12. The component must be responsive.
+                13. Use standard React JSX.
+                14. The component must be directly usable in a React application.
+                15. Component name must be exactly: ${pageName}
 
                 Return ONLY the JSX component.
             `;

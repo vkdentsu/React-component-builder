@@ -33,18 +33,12 @@ function GeneratedProject() {
     );
     const [copied, setCopied] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
-    const [isSavingComponent, setIsSavingComponent] = useState(false);
     const [savedJsxComponentId, setSavedJsxComponentId] = useState(
         location.state?.savedJsxComponentId || null,
-    );
-    const [savedComponentId, setSavedComponentId] = useState(
-        location.state?.savedComponentId || null,
     );
     const [builderDocument, setBuilderDocument] = useState(
         location.state?.generatedBuilderDocument || null,
     );
-    const [componentSaveMessage, setComponentSaveMessage] = useState("");
-    const [componentSaveError, setComponentSaveError] = useState("");
     const [loadedPageId, setLoadedPageId] = useState(null);
     const [saveMessage, setSaveMessage] = useState("");
     const [saveError, setSaveError] = useState("");
@@ -52,7 +46,6 @@ function GeneratedProject() {
         location.state?.generatedJSX || "",
     );
     const isLoadingPage = Boolean(pageIdFromUrl && loadedPageId !== pageIdFromUrl);
-    const hasBuilderRows = Array.isArray(builderDocument?.rows) && builderDocument.rows.length > 0;
 
     useEffect(() => {
         if (!pageIdFromUrl) return undefined;
@@ -88,7 +81,6 @@ function GeneratedProject() {
                             }
                             : null,
                     );
-                    setSavedComponentId(page.contentJson.componentId || null);
                     setSaveMessage("Page loaded from the database.");
                     setSaveError("");
                     setLoadedPageId(pageIdFromUrl);
@@ -162,73 +154,6 @@ function GeneratedProject() {
             setSaveError(error.message || "Failed to save JSX component.");
         } finally {
             setIsSaving(false);
-        }
-    };
-
-    const handleSaveComponent = async () => {
-        if (
-            isSavingComponent ||
-            (!jsxContent.trim() && !hasBuilderRows) ||
-            (pageIdFromUrl && isLoadingPage)
-        ) return;
-
-        setIsSavingComponent(true);
-        setComponentSaveMessage("");
-        setComponentSaveError("");
-
-        try {
-            const componentName = `${getBaseComponentName(pageName.trim())}Edit`;
-            let contentJson;
-            if (hasBuilderRows) {
-                contentJson = {
-                    rows: builderDocument.rows,
-                    globalFont: builderDocument.globalFont || "'Inter', sans-serif",
-                    customFonts: Array.isArray(builderDocument.customFonts)
-                        ? builderDocument.customFonts
-                        : [],
-                    device: builderDocument.device || "desktop",
-                };
-            } else {
-                createGeneratedJsxPreviewDocument(pageName, jsxContent);
-
-                const row = makeRow(1);
-                const generatedElement = makeElement("generated-jsx");
-                generatedElement.componentName = pageName;
-                generatedElement.jsx = jsxContent;
-                row.cols[0].elements.push(generatedElement);
-
-                contentJson = {
-                    rows: [row],
-                    globalFont: "'Inter', sans-serif",
-                    customFonts: [],
-                    device: "desktop",
-                };
-            }
-            const response = await authenticatedFetch(
-                savedComponentId ? `/api/components/${savedComponentId}` : "/api/components",
-                {
-                    method: savedComponentId ? "PATCH" : "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ name: componentName, contentJson }),
-                },
-            );
-            const result = await response.json();
-
-            if (!response.ok) {
-                throw new Error(result.error?.message || "Failed to save component.");
-            }
-            if (!result.data?.id) {
-                throw new Error("The API saved the component but did not return its ID.");
-            }
-
-            setSavedComponentId(result.data.id);
-            setComponentSaveMessage(`Editable component saved to the library as ${componentName}.`);
-            window.dispatchEvent(new Event("components:saved"));
-        } catch (error) {
-            console.error("Save design component error:", error);
-            setComponentSaveError(error.message || "Failed to save component.");
-        } finally {
-            setIsSavingComponent(false);
         }
     };
 
@@ -378,36 +303,8 @@ function GeneratedProject() {
                                         ? "Update JSX"
                                         : "Save as JSX"}
                             </button>
-                            <button
-                                onClick={handleSaveComponent}
-                                disabled={isSavingComponent || (!jsxContent.trim() && !hasBuilderRows) || (Boolean(pageIdFromUrl) && isLoadingPage)}
-                                style={{
-                                    ...buttonStyle,
-                                    backgroundColor: "#0f766e",
-                                    color: "#fff",
-                                    opacity: isSavingComponent || (!jsxContent.trim() && !hasBuilderRows) || (Boolean(pageIdFromUrl) && isLoadingPage) ? 0.7 : 1,
-                                    cursor: isSavingComponent || (!jsxContent.trim() && !hasBuilderRows) || (Boolean(pageIdFromUrl) && isLoadingPage) ? "wait" : "pointer",
-                                }}
-                            >
-                                {isSavingComponent
-                                    ? "Saving Component..."
-                                    : savedComponentId
-                                      ? "Update Component"
-                                      : "Save as Component"}
-                            </button>
                         </div>
                     </div>
-                    {(componentSaveMessage || componentSaveError) && (
-                        <p
-                            role={componentSaveError ? "alert" : "status"}
-                            style={{
-                                color: componentSaveError ? "#dc2626" : "#16a34a",
-                                margin: "0",
-                            }}
-                        >
-                            {componentSaveError || componentSaveMessage}
-                        </p>
-                    )}
                     {(saveMessage || saveError) && (
                         <p
                             role={saveError ? "alert" : "status"}
