@@ -45,7 +45,6 @@ export default function GenerateWithAI() {
   const [error, setError] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
   const [isSavingJsx, setIsSavingJsx] = useState(false);
-  const [isSavingComponent, setIsSavingComponent] = useState(false);
   const [savedJsxComponentId, setSavedJsxComponentId] = useState(null);
   const [copied, setCopied] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -225,50 +224,6 @@ export default function GenerateWithAI() {
     }
   };
 
-  const handleSaveAsComponent = async () => {
-    if (!generatedDocument || isSavingComponent) return;
-
-    const layoutCheck = validateAiLayout(generatedDocument);
-    if (!layoutCheck.valid) {
-      setSaveError(`Component validation failed before saving: ${layoutCheck.errors.join(" ")}`);
-      return;
-    }
-
-    setIsSavingComponent(true);
-    setSaveMessage("");
-    setSaveError("");
-    try {
-      const response = await authenticatedFetch("/api/components", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: generatedDocument.name.trim(),
-          contentJson: {
-            rows: generatedDocument.rows,
-            globalFont: generatedDocument.globalFont || "'Inter', sans-serif",
-            customFonts: Array.isArray(generatedDocument.customFonts)
-              ? generatedDocument.customFonts
-              : [],
-            device: generatedDocument.device || "desktop",
-          },
-        }),
-      });
-      const result = await response.json();
-      if (!response.ok) {
-        throw new Error(result.error?.message || "Failed to save the component.");
-      }
-      if (!result.data?.id) {
-        throw new Error("The API saved the component but did not return its ID.");
-      }
-      setSaveMessage("Component saved to your library.");
-      window.dispatchEvent(new Event("components:saved"));
-    } catch (saveComponentError) {
-      setSaveError(saveComponentError.message || "Failed to save the component.");
-    } finally {
-      setIsSavingComponent(false);
-    }
-  };
-
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-900 sm:px-6">
       <div className="mx-auto flex max-w-4xl flex-col">
@@ -439,7 +394,7 @@ export default function GenerateWithAI() {
               <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
                 <p className="font-semibold text-emerald-900">{generatedDocument.name} is ready</p>
                 <p className="mt-1 text-sm text-emerald-800">
-                  Preview, export the JSX, or save this design to your component library.
+                  Preview, export, or save this configurable JSX component.
                 </p>
                 <div className="mt-4 flex flex-wrap gap-2">
                   <button
@@ -471,14 +426,6 @@ export default function GenerateWithAI() {
                     className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60"
                   >
                     <Save size={16} /> {isSavingJsx ? "Saving component…" : savedJsxComponentId ? "Update JSX component" : "Save as JSX"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSaveAsComponent}
-                    disabled={isSavingComponent}
-                    className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:cursor-wait disabled:opacity-60"
-                  >
-                    <Save size={16} /> {isSavingComponent ? "Saving component…" : "Save as Component"}
                   </button>
                   <button
                     type="button"
