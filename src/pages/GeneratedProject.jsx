@@ -111,17 +111,23 @@ function GeneratedProject() {
             const componentName = `${baseName}JSX`;
             createGeneratedJsxPreviewDocument(baseName, jsxContent);
 
-            const row = makeRow(1);
-            const generatedElement = makeElement("generated-jsx");
-            generatedElement.componentName = baseName;
-            generatedElement.jsx = jsxContent;
-            row.cols[0].elements.push(generatedElement);
+            const editableRows = Array.isArray(builderDocument?.rows)
+                && builderDocument.rows.length > 0
+                ? builderDocument.rows
+                : (() => {
+                    const row = makeRow(1);
+                    const generatedElement = makeElement("generated-jsx");
+                    generatedElement.componentName = baseName;
+                    generatedElement.jsx = jsxContent;
+                    row.cols[0].elements.push(generatedElement);
+                    return [row];
+                })();
 
             const contentJson = {
                 type: "generated-jsx",
                 jsx: jsxContent,
                 baseName,
-                rows: [row],
+                rows: editableRows,
                 globalFont: builderDocument?.globalFont || "'Inter', sans-serif",
                 customFonts: Array.isArray(builderDocument?.customFonts)
                     ? builderDocument.customFonts

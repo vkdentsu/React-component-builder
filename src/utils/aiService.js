@@ -2,6 +2,7 @@ import { clearAuthSession, getAuthToken, hasUnexpiredAuthToken } from "./auth";
 import { validateAiJsx, validateAiLayout, validateAiTheme } from "./aiValidation";
 
 const AI_REQUEST_TIMEOUT_MS = 60_000;
+const DESIGN_CONVERSION_TIMEOUT_MS = 180_000;
 
 function getApiErrorMessage(error, fallbackMessage) {
     if (typeof error === "string" && error.trim()) return error;
@@ -70,7 +71,7 @@ async function fileToBase64(file) {
     });
 }
 
-async function authenticatedAiFetch(path, options) {
+async function authenticatedAiFetch(path, options, timeoutMs = AI_REQUEST_TIMEOUT_MS) {
     const token = getAuthToken();
     if (!token || !hasUnexpiredAuthToken()) {
         clearAuthSession();
@@ -82,7 +83,7 @@ async function authenticatedAiFetch(path, options) {
     headers.set("Authorization", `Bearer ${token}`);
 
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), AI_REQUEST_TIMEOUT_MS);
+    const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
 
     let response;
     try {
@@ -141,7 +142,7 @@ export async function convertDesignToJSX(
             desktopImage,
             mobileImage,
         }),
-    });
+    }, DESIGN_CONVERSION_TIMEOUT_MS);
 
     const data = await response.json();
 
@@ -157,7 +158,7 @@ export async function convertDesignToJSX(
         throw new Error("Backend returned empty JSX code.");
     }
 
-    const jsxValidation = validateAiJsx(data.code);
+    const jsxValidation = validateAiJsx(data.code, 12_000_000);
     if (!jsxValidation.valid) {
         const invalidError = new Error(`Generated JSX failed safety validation: ${jsxValidation.errors.join(" ")}`);
         invalidError.code = "AI_OUTPUT_INVALID";
@@ -252,7 +253,12 @@ export async function sendBuilderPagePrompt(page, prompt, sourcePrompt, conversa
     };
 }
 
-export async function generateBuilderFromDesign(pageName, desktopFile, mobileFile) {
+export async function generateBuilderFromDesign(
+    pageName,
+    desktopFile,
+    mobileFile,
+    timeoutMs = AI_REQUEST_TIMEOUT_MS,
+) {
     if (!desktopFile) {
         throw new Error("A desktop design image is required.");
     }
@@ -279,7 +285,7 @@ export async function generateBuilderFromDesign(pageName, desktopFile, mobileFil
             desktopImage,
             mobileImage,
         }),
-    });
+    }, timeoutMs);
 
     const data = await response.json();
 

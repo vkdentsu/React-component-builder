@@ -106,7 +106,7 @@ export function validateAiLayout(layout) {
   };
 }
 
-export function validateAiJsx(jsxCode) {
+export function validateAiJsx(jsxCode, maxLength = 200_000) {
   const errors = [];
   const warnings = [];
 
@@ -114,8 +114,8 @@ export function validateAiJsx(jsxCode) {
     return { valid: false, errors: ['JSX code is empty.'], warnings };
   }
 
-  if (jsxCode.length > 200_000) {
-    errors.push('JSX code exceeds the 200 KB safety limit.');
+  if (jsxCode.length > maxLength) {
+    errors.push(`JSX code exceeds the ${Math.ceil(maxLength / 1024)} KB safety limit.`);
   }
 
   for (const { pattern, message } of DANGEROUS_CODE_PATTERNS) {
