@@ -76,6 +76,68 @@ const getStaticAttributeValue = (attribute) => {
   return null;
 };
 
+const CODE_TEXT_PATTERNS = [
+  /@(?:media|supports|keyframes|container)\b/i,
+  /\b(?:const|let|var|function|return|import|export)\b/,
+  /=>/,
+  /\b(?:display|position|grid-template|flex|margin|padding|color|background)\s*:/i,
+  /[{};]/,
+  /\/\*|\*\//,
+];
+
+const isCodeText = (text) => CODE_TEXT_PATTERNS.some((pattern) => pattern.test(text));
+
+const getElementContext = (path) => {
+  const elements = [];
+  let current = path;
+  while (current) {
+    current = current.findParent((parent) => parent.isJSXElement());
+    if (!current) break;
+    const name = current.node.openingElement.name;
+    const elementName = name?.type === 'JSXIdentifier' ? name.name : '';
+    const attributes = current.node.openingElement.attributes;
+    const classAttribute = attributes.find((attribute) => (
+      attribute.type === 'JSXAttribute' && attribute.name.name === 'className'
+    ));
+    const hrefAttribute = attributes.find((attribute) => (
+      attribute.type === 'JSXAttribute' && attribute.name.name === 'href'
+    ));
+    const authorableAttribute = attributes.find((attribute) => (
+      attribute.type === 'JSXAttribute' && attribute.name.name === 'data-authorable'
+    ));
+    elements.push({
+      elementName,
+      classValue: classAttribute ? getStaticAttributeValue(classAttribute)?.text || '' : '',
+      hrefValue: hrefAttribute ? getStaticAttributeValue(hrefAttribute)?.text || '' : '',
+      authorable: authorableAttribute
+        ? getStaticAttributeValue(authorableAttribute)?.text
+        : undefined,
+    });
+    current = current.parentPath;
+  }
+  return elements;
+};
+
+const isAuthorableVisibleText = (text, path) => {
+  const trimmed = text.trim();
+  if (!trimmed || isCodeText(trimmed)) return false;
+  const context = getElementContext(path);
+  const socialContext = context.some(({ classValue, hrefValue }) => (
+    /(?:^|[\s_-])(?:icon|social|logo|brand)(?:[\s_-]|$)/i.test(classValue)
+    || /(?:linkedin|twitter|facebook|behance|medium|instagram|github|pinterest)/i.test(hrefValue)
+  ));
+  if (
+    context.some(({ elementName }) => elementName === 'style' || elementName === 'script')
+    || context.some(({ authorable }) => authorable === 'false')
+    || socialContext
+  ) {
+    return false;
+  }
+  if (trimmed.length > 2) return true;
+  if (trimmed.length === 2) return true;
+  return false;
+};
+
 const findLayoutConfigs = (elementPath) => {
   let current = elementPath;
   const layouts = [];
@@ -423,6 +485,8 @@ export function inspectGeneratedJsx(source, componentName = '') {
             const attributeName = path.node.name.name;
             const staticValue = getStaticAttributeValue(path.node);
             if (staticValue?.node.start == null || staticValue.node.end == null) return;
+            const elementContext = getElementContext(path);
+            if (elementContext.some(({ authorable }) => authorable === 'false')) return;
 
             if (attributeName === 'src') {
               const imageElement = path.findParent((parent) => (
@@ -459,9 +523,10 @@ export function inspectGeneratedJsx(source, componentName = '') {
               parentName?.type === 'JSXIdentifier'
               && ['style', 'script'].includes(parentName.name)
             ) return;
+            if (getElementContext(path).some(({ authorable }) => authorable === 'false')) return;
             const text = path.node.value;
             const trimmed = text.trim();
-            if (!trimmed) return;
+            if (!isAuthorableVisibleText(text, path)) return;
             const leadingWhitespace = text.length - text.trimStart().length;
             const trailingWhitespace = text.length - text.trimEnd().length;
             contentFields.push({
@@ -487,6 +552,8 @@ export function inspectGeneratedJsx(source, componentName = '') {
             const value = expression.type === 'StringLiteral'
               ? expression.value
               : expression.quasis[0]?.value?.cooked ?? '';
+            if (!isAuthorableVisibleText(value, path)) return;
+            if (getElementContext(path).some(({ authorable }) => authorable === 'false')) return;
             contentFields.push({
               key: `Text ${contentFields.filter((field) =>
                 field.kind === 'jsxText' || field.kind === 'jsxExpression'
