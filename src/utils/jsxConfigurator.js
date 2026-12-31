@@ -420,22 +420,81 @@ export function inspectGeneratedJsx(source, componentName = '') {
             });
           },
           JSXAttribute(path) {
-            if (path.node.name.name !== 'src') return;
-
+            const attributeName = path.node.name.name;
             const staticValue = getStaticAttributeValue(path.node);
             if (staticValue?.node.start == null || staticValue.node.end == null) return;
 
-            const imageElement = path.findParent((parent) => (
-              parent.isJSXElement()
-              && parent.node.openingElement.name.type === 'JSXIdentifier'
-              && parent.node.openingElement.name.name === 'img'
-            ));
-            if (!imageElement) return;
+            if (attributeName === 'src') {
+              const imageElement = path.findParent((parent) => (
+                parent.isJSXElement()
+                && parent.node.openingElement.name.type === 'JSXIdentifier'
+                && parent.node.openingElement.name.name === 'img'
+              ));
+              if (imageElement) {
+                images.push({
+                  start: staticValue.node.start,
+                  end: staticValue.node.end,
+                  value: staticValue.text,
+                });
+              }
+            }
 
-            images.push({
-              start: staticValue.node.start,
-              end: staticValue.node.end,
-              value: staticValue.text,
+            if (
+              ['alt', 'title', 'placeholder', 'label', 'value', 'name', 'aria-label', 'aria-description']
+                .includes(attributeName)
+            ) {
+              contentFields.push({
+                key: attributeName,
+                value: staticValue.text,
+                start: staticValue.node.start,
+                end: staticValue.node.end,
+                kind: 'jsxAttribute',
+              });
+            }
+          },
+          JSXText(path) {
+            const parentElement = path.findParent((parent) => parent.isJSXElement());
+            const parentName = parentElement?.node.openingElement.name;
+            if (
+              parentName?.type === 'JSXIdentifier'
+              && ['style', 'script'].includes(parentName.name)
+            ) return;
+            const text = path.node.value;
+            const trimmed = text.trim();
+            if (!trimmed) return;
+            const leadingWhitespace = text.length - text.trimStart().length;
+            const trailingWhitespace = text.length - text.trimEnd().length;
+            contentFields.push({
+              key: `Text ${contentFields.filter((field) =>
+                field.kind === 'jsxText' || field.kind === 'jsxExpression'
+              ).length + 1}`,
+              value: trimmed,
+              start: path.node.start + leadingWhitespace,
+              end: path.node.end - trailingWhitespace,
+              kind: 'jsxText',
+            });
+          },
+          JSXExpressionContainer(path) {
+            if (path.parentPath?.isJSXAttribute()) return;
+            const expression = path.node.expression;
+            if (
+              expression?.type !== 'StringLiteral'
+              && !(
+                expression?.type === 'TemplateLiteral'
+                && expression.expressions.length === 0
+              )
+            ) return;
+            const value = expression.type === 'StringLiteral'
+              ? expression.value
+              : expression.quasis[0]?.value?.cooked ?? '';
+            contentFields.push({
+              key: `Text ${contentFields.filter((field) =>
+                field.kind === 'jsxText' || field.kind === 'jsxExpression'
+              ).length + 1}`,
+              value,
+              start: expression.start,
+              end: expression.end,
+              kind: 'jsxExpression',
             });
           },
         },
@@ -488,6 +547,27 @@ export function replaceJsxRange(source, start, end, value) {
   }
 
   return `${source.slice(0, start)}${JSON.stringify(value)}${source.slice(end)}`;
+}
+
+export function replaceJsxTextRange(source, start, end, value) {
+  if (
+    typeof source !== 'string'
+    || !Number.isInteger(start)
+    || !Number.isInteger(end)
+    || start < 0
+    || end < start
+    || end > source.length
+  ) {
+    throw new Error('The JSX text edit range is invalid.');
+  }
+
+  const escaped = String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/{/g, '&#123;')
+    .replace(/}/g, '&#125;');
+  return `${source.slice(0, start)}${escaped}${source.slice(end)}`;
 }
 
 export function setGeneratedJsxGridColumns(source, grid, columns) {

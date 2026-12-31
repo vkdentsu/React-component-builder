@@ -18,6 +18,7 @@ import {
   addGeneratedJsxListItem,
   inspectGeneratedJsx,
   removeGeneratedJsxListItem,
+  replaceJsxTextRange,
   replaceJsxRange,
   setGeneratedJsxGap,
   setGeneratedJsxGridColumns,
@@ -1951,12 +1952,14 @@ function GeneratedJsxProps({ el, update }) {
             const value = formatFieldValue(field.value);
             const isLongText = value.length > 60;
             return (
-              <Field key={field.key} label={humanize(field.key)}>
+              <Field key={`${field.key}-${field.start}-${field.end}`} label={humanize(field.key)}>
                 {isLongText ? (
                   <textarea
                     value={value}
                     onChange={(event) => updateSource(
-                      replaceJsxRange(el.jsx, field.start, field.end, event.target.value),
+                      field.kind === 'jsxText'
+                        ? replaceJsxTextRange(el.jsx, field.start, field.end, event.target.value)
+                        : replaceJsxRange(el.jsx, field.start, field.end, event.target.value),
                     )}
                     rows={3}
                     className="w-full resize-y rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-blue-300"
@@ -1965,7 +1968,9 @@ function GeneratedJsxProps({ el, update }) {
                   <Inp
                     value={value}
                     onChange={(nextValue) => updateSource(
-                      replaceJsxRange(el.jsx, field.start, field.end, nextValue),
+                      field.kind === 'jsxText'
+                        ? replaceJsxTextRange(el.jsx, field.start, field.end, nextValue)
+                        : replaceJsxRange(el.jsx, field.start, field.end, nextValue),
                     )}
                   />
                 )}
