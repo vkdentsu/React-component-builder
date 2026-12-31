@@ -4,7 +4,6 @@ import {
     convertDesignToJSX,
     generateBuilderFromDesign,
 } from "../utils/aiService";
-import { generateJSX } from "../utils/codeGen";
 import BrandLogo from "../components/BrandLogo";
 
 function Processing() {
@@ -46,6 +45,7 @@ function Processing() {
                         pageName,
                         desktopFile,
                         mobileFile,
+                        180_000,
                     ),
                     convertDesignToJSX(
                         pageName,
@@ -65,14 +65,11 @@ function Processing() {
                     customFonts: [],
                     device: "desktop",
                 };
-                const generatedCode =
-                    jsxResult.status === "fulfilled"
-                        ? jsxResult.value
-                        : generateJSX(
-                            generatedBuilderDocument.rows,
-                            pageName,
-                            generatedBuilderDocument.globalFont,
-                        );
+                if (jsxResult.status !== "fulfilled") {
+                    throw jsxResult.reason;
+                }
+
+                const generatedCode = jsxResult.value;
 
                 console.log("Editable builder and JSX generation completed.");
 
