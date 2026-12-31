@@ -352,12 +352,14 @@ const getArrayDeclaration = (declarator) => {
 
 export function inspectGeneratedJsx(source, componentName = '') {
   if (typeof source !== 'string' || !source.trim()) {
-    return { lists: [], images: [], componentProps: [], error: null };
+    return { lists: [], images: [], contentFields: [], assetFields: [], componentProps: [], error: null };
   }
 
   const declarations = new Map();
   const mappedLists = [];
   const images = [];
+  let contentFields = [];
+  let assetFields = [];
   let componentProps = [];
 
   try {
@@ -375,6 +377,21 @@ export function inspectGeneratedJsx(source, componentName = '') {
             }
           },
           VariableDeclarator(path) {
+            if (
+              path.node.id?.type === 'Identifier'
+              && path.node.init?.type === 'ObjectExpression'
+            ) {
+              const primitiveProperties = getPrimitiveProperties(path.node.init);
+              const fields = primitiveProperties.map(([, entry]) => ({
+                key: entry.path.join('.'),
+                path: entry.path,
+                value: getStaticConfigValue(entry.property.value),
+                start: entry.property.value.start,
+                end: entry.property.value.end,
+              }));
+              if (path.node.id.name === 'Content') contentFields = fields;
+              if (path.node.id.name === 'Assets') assetFields = fields;
+            }
             const declaration = getArrayDeclaration(path.node);
             if (declaration) declarations.set(path.node, declaration);
             if (path.node.id.type === 'Identifier' && path.node.id.name === componentName) {
@@ -445,9 +462,16 @@ export function inspectGeneratedJsx(source, componentName = '') {
         };
       });
 
-    return { lists, images, componentProps, error: null };
+    return { lists, images, contentFields, assetFields, componentProps, error: null };
   } catch (error) {
-    return { lists: [], images: [], componentProps: [], error: error.message || 'Could not inspect this JSX.' };
+    return {
+      lists: [],
+      images: [],
+      contentFields: [],
+      assetFields: [],
+      componentProps: [],
+      error: error.message || 'Could not inspect this JSX.',
+    };
   }
 }
 
