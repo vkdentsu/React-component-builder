@@ -901,7 +901,17 @@ const useBuilderStore = create(
         if (!componentRecord) return;
 
         const content = componentRecord.contentJson || {};
-        const rows = migrateRows(sanitizeRows(Array.isArray(content.rows) ? content.rows : []));
+        let sourceRows = Array.isArray(content.rows) ? content.rows : [];
+        if (content.type === 'generated-jsx' && typeof content.jsx === 'string') {
+          const row = makeRow(1);
+          const generatedElement = makeElement('generated-jsx');
+          generatedElement.componentName = content.baseName || componentRecord.name || 'Generated Component';
+          generatedElement.jsx = content.jsx;
+          generatedElement.componentProps = content.componentProps || {};
+          row.cols[0].elements.push(generatedElement);
+          sourceRows = [row];
+        }
+        const rows = migrateRows(sanitizeRows(sourceRows));
         const current = get();
         const syncedDocs = current.documents.map((document) =>
           document.id === current.activeDocId ? { ...document, rows: current.rows } : document

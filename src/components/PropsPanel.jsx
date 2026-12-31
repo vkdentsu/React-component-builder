@@ -1942,6 +1942,55 @@ function GeneratedJsxProps({ el, update }) {
 
   return (
     <>
+      {inspection.contentFields.length > 0 && (
+        <Section title="JSX content">
+          <p className="text-[10px] leading-relaxed text-gray-400">
+            Edit the authorable text values from the generated JSX Content block.
+          </p>
+          {inspection.contentFields.map((field) => {
+            const value = formatFieldValue(field.value);
+            const isLongText = value.length > 60;
+            return (
+              <Field key={field.key} label={humanize(field.key)}>
+                {isLongText ? (
+                  <textarea
+                    value={value}
+                    onChange={(event) => updateSource(
+                      replaceJsxRange(el.jsx, field.start, field.end, event.target.value),
+                    )}
+                    rows={3}
+                    className="w-full resize-y rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-blue-300"
+                  />
+                ) : (
+                  <Inp
+                    value={value}
+                    onChange={(nextValue) => updateSource(
+                      replaceJsxRange(el.jsx, field.start, field.end, nextValue),
+                    )}
+                  />
+                )}
+              </Field>
+            );
+          })}
+        </Section>
+      )}
+      {inspection.assetFields.length > 0 && (
+        <Section title="JSX assets">
+          <p className="text-[10px] leading-relaxed text-gray-400">
+            Replace inline image/logo/media assets from the generated JSX Assets block.
+          </p>
+          {inspection.assetFields.map((field) => (
+            <Field key={field.key} label={humanize(field.key)}>
+              <ImageUploadField
+                value={formatFieldValue(field.value)}
+                onChange={(value) => updateSource(
+                  replaceJsxRange(el.jsx, field.start, field.end, value),
+                )}
+              />
+            </Field>
+          ))}
+        </Section>
+      )}
       {inspection.images.length > 0 && (
         <Section title="Images">
           {inspection.images.map((image, index) => (
