@@ -76,6 +76,68 @@ const getStaticAttributeValue = (attribute) => {
   return null;
 };
 
+const CODE_TEXT_PATTERNS = [
+  /@(?:media|supports|keyframes|container)\b/i,
+  /\b(?:const|let|var|function|return|import|export)\b/,
+  /=>/,
+  /\b(?:display|position|grid-template|flex|margin|padding|color|background)\s*:/i,
+  /[{};]/,
+  /\/\*|\*\//,
+];
+
+const isCodeText = (text) => CODE_TEXT_PATTERNS.some((pattern) => pattern.test(text));
+
+const getElementContext = (path) => {
+  const elements = [];
+  let current = path;
+  while (current) {
+    current = current.findParent((parent) => parent.isJSXElement());
+    if (!current) break;
+    const name = current.node.openingElement.name;
+    const elementName = name?.type === 'JSXIdentifier' ? name.name : '';
+    const attributes = current.node.openingElement.attributes;
+    const classAttribute = attributes.find((attribute) => (
+      attribute.type === 'JSXAttribute' && attribute.name.name === 'className'
+    ));
+    const hrefAttribute = attributes.find((attribute) => (
+      attribute.type === 'JSXAttribute' && attribute.name.name === 'href'
+    ));
+    const authorableAttribute = attributes.find((attribute) => (
+      attribute.type === 'JSXAttribute' && attribute.name.name === 'data-authorable'
+    ));
+    elements.push({
+      elementName,
+      classValue: classAttribute ? getStaticAttributeValue(classAttribute)?.text || '' : '',
+      hrefValue: hrefAttribute ? getStaticAttributeValue(hrefAttribute)?.text || '' : '',
+      authorable: authorableAttribute
+        ? getStaticAttributeValue(authorableAttribute)?.text
+        : undefined,
+    });
+    current = current.parentPath;
+  }
+  return elements;
+};
+
+const isAuthorableVisibleText = (text, path) => {
+  const trimmed = text.trim();
+  if (!trimmed || isCodeText(trimmed)) return false;
+  const context = getElementContext(path);
+  const socialContext = context.some(({ classValue, hrefValue }) => (
+    /(?:^|[\s_-])(?:icon|social|logo|brand)(?:[\s_-]|$)/i.test(classValue)
+    || /(?:linkedin|twitter|facebook|behance|medium|instagram|github|pinterest)/i.test(hrefValue)
+  ));
+  if (
+    context.some(({ elementName }) => elementName === 'style' || elementName === 'script')
+    || context.some(({ authorable }) => authorable === 'false')
+    || socialContext
+  ) {
+    return false;
+  }
+  if (trimmed.length > 2) return true;
+  if (trimmed.length === 2) return true;
+  return false;
+};
+
 const findLayoutConfigs = (elementPath) => {
   let current = elementPath;
   const layouts = [];
@@ -420,22 +482,86 @@ export function inspectGeneratedJsx(source, componentName = '') {
             });
           },
           JSXAttribute(path) {
-            if (path.node.name.name !== 'src') return;
-
+            const attributeName = path.node.name.name;
             const staticValue = getStaticAttributeValue(path.node);
             if (staticValue?.node.start == null || staticValue.node.end == null) return;
+            const elementContext = getElementContext(path);
+            if (elementContext.some(({ authorable }) => authorable === 'false')) return;
 
-            const imageElement = path.findParent((parent) => (
-              parent.isJSXElement()
-              && parent.node.openingElement.name.type === 'JSXIdentifier'
-              && parent.node.openingElement.name.name === 'img'
-            ));
-            if (!imageElement) return;
+            if (attributeName === 'src') {
+              const imageElement = path.findParent((parent) => (
+                parent.isJSXElement()
+                && parent.node.openingElement.name.type === 'JSXIdentifier'
+                && parent.node.openingElement.name.name === 'img'
+              ));
+              if (imageElement) {
+                images.push({
+                  start: staticValue.node.start,
+                  end: staticValue.node.end,
+                  value: staticValue.text,
+                });
+              }
+            }
 
-            images.push({
-              start: staticValue.node.start,
-              end: staticValue.node.end,
-              value: staticValue.text,
+            if (
+              ['alt', 'title', 'placeholder', 'label', 'value', 'name', 'aria-label', 'aria-description']
+                .includes(attributeName)
+            ) {
+              contentFields.push({
+                key: attributeName,
+                value: staticValue.text,
+                start: staticValue.node.start,
+                end: staticValue.node.end,
+                kind: 'jsxAttribute',
+              });
+            }
+          },
+          JSXText(path) {
+            const parentElement = path.findParent((parent) => parent.isJSXElement());
+            const parentName = parentElement?.node.openingElement.name;
+            if (
+              parentName?.type === 'JSXIdentifier'
+              && ['style', 'script'].includes(parentName.name)
+            ) return;
+            if (getElementContext(path).some(({ authorable }) => authorable === 'false')) return;
+            const text = path.node.value;
+            const trimmed = text.trim();
+            if (!isAuthorableVisibleText(text, path)) return;
+            const leadingWhitespace = text.length - text.trimStart().length;
+            const trailingWhitespace = text.length - text.trimEnd().length;
+            contentFields.push({
+              key: `Text ${contentFields.filter((field) =>
+                field.kind === 'jsxText' || field.kind === 'jsxExpression'
+              ).length + 1}`,
+              value: trimmed,
+              start: path.node.start + leadingWhitespace,
+              end: path.node.end - trailingWhitespace,
+              kind: 'jsxText',
+            });
+          },
+          JSXExpressionContainer(path) {
+            if (path.parentPath?.isJSXAttribute()) return;
+            const expression = path.node.expression;
+            if (
+              expression?.type !== 'StringLiteral'
+              && !(
+                expression?.type === 'TemplateLiteral'
+                && expression.expressions.length === 0
+              )
+            ) return;
+            const value = expression.type === 'StringLiteral'
+              ? expression.value
+              : expression.quasis[0]?.value?.cooked ?? '';
+            if (!isAuthorableVisibleText(value, path)) return;
+            if (getElementContext(path).some(({ authorable }) => authorable === 'false')) return;
+            contentFields.push({
+              key: `Text ${contentFields.filter((field) =>
+                field.kind === 'jsxText' || field.kind === 'jsxExpression'
+              ).length + 1}`,
+              value,
+              start: expression.start,
+              end: expression.end,
+              kind: 'jsxExpression',
             });
           },
         },
@@ -488,6 +614,27 @@ export function replaceJsxRange(source, start, end, value) {
   }
 
   return `${source.slice(0, start)}${JSON.stringify(value)}${source.slice(end)}`;
+}
+
+export function replaceJsxTextRange(source, start, end, value) {
+  if (
+    typeof source !== 'string'
+    || !Number.isInteger(start)
+    || !Number.isInteger(end)
+    || start < 0
+    || end < start
+    || end > source.length
+  ) {
+    throw new Error('The JSX text edit range is invalid.');
+  }
+
+  const escaped = String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/{/g, '&#123;')
+    .replace(/}/g, '&#125;');
+  return `${source.slice(0, start)}${escaped}${source.slice(end)}`;
 }
 
 export function setGeneratedJsxGridColumns(source, grid, columns) {
